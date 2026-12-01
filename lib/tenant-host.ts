@@ -3,8 +3,9 @@
 //  domainkamu.com / www.domainkamu.com   -> situs platform (pendaftaran client, panel platform)
 //  kings.domainkamu.com                  -> toko "kings"
 //  kings.localhost:3000                  -> toko "kings" (development)
-//  host lain (mis. *.vercel.app)         -> mode pratinjau: toko dari ?toko=slug / cookie,
+//  *.vercel.app, localhost, IP           -> mode pratinjau: toko dari ?toko=slug / cookie,
 //                                           fallback DEFAULT_TENANT_SLUG
+//  domain lain (kingsbarber.com)         -> domain sendiri milik toko (dicari di tenants.custom_domain)
 
 export const TENANT_ID_HEADER = "x-pb-tenant-id";
 export const TENANT_SLUG_HEADER = "x-pb-tenant-slug";
@@ -14,7 +15,34 @@ export const PREVIEW_QUERY = "toko";
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
 
 export type HostTarget =
-  { kind: "platform" } | { kind: "tenant"; slug: string; via: "subdomain" | "preview" } | { kind: "invalid" };
+  | { kind: "platform" }
+  | { kind: "tenant"; slug: string; via: "subdomain" | "preview" }
+  | { kind: "custom"; domain: string }
+  | { kind: "invalid" };
+
+/** Host teknis (bukan domain milik client): dipakai untuk pratinjau. */
+export function isPreviewHost(host: string): boolean {
+  return (
+    host === "localhost" ||
+    !host.includes(".") ||
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+    host.startsWith("[") ||
+    host.endsWith(".vercel.app")
+  );
+}
+
+/** "https://WWW.Kings.com/booking" -> "kings.com" (null kalau bukan nama domain yang valid). */
+export function normalizeCustomDomain(input: string): string | null {
+  let d = input.trim().toLowerCase();
+  d = d
+    .replace(/^[a-z]+:\/\//, "")
+    .split(/[/?#]/)[0]!
+    .replace(/:\d+$/, "")
+    .replace(/\.$/, "");
+  d = d.replace(/^www\./, "");
+  if (d.length > 253 || !/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(d)) return null;
+  return d;
+}
 
 export function normalizeHost(raw: string | null | undefined): string {
   return (raw ?? "").split(",")[0]!.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
@@ -46,6 +74,11 @@ export function resolveHost(opts: {
     if (host.endsWith(`.${root}`)) return sub(root);
   }
   if (host.endsWith(".localhost")) return sub("localhost");
+
+  if (!isPreviewHost(host)) {
+    const domain = normalizeCustomDomain(host);
+    return domain ? { kind: "custom", domain } : { kind: "invalid" };
+  }
 
   // Pratinjau (vercel.app, localhost tanpa subdomain, IP): pilih toko lewat query/cookie.
   const preview = (opts.previewSlug ?? "").toLowerCase();

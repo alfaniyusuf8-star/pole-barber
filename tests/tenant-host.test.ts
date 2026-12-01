@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isValidSlug, normalizeHost, resolveHost, tenantUrl } from "@/lib/tenant-host";
+import {
+  isPreviewHost,
+  isValidSlug,
+  normalizeCustomDomain,
+  normalizeHost,
+  resolveHost,
+  tenantUrl,
+} from "@/lib/tenant-host";
 import { brandParts } from "@/lib/brand";
 
 const ROOT = "potong.id";
@@ -43,6 +50,26 @@ describe("resolveHost", () => {
     });
   });
 
+  it("domain lain -> domain sendiri milik toko (tanpa www)", () => {
+    expect(resolveHost({ host: "kingsbarber.com", rootDomain: ROOT, defaultSlug: "pole" })).toEqual({
+      kind: "custom",
+      domain: "kingsbarber.com",
+    });
+    expect(resolveHost({ host: "WWW.KingsBarber.co.id:443", rootDomain: ROOT })).toEqual({
+      kind: "custom",
+      domain: "kingsbarber.co.id",
+    });
+    expect(resolveHost({ host: "booking.kings.com", rootDomain: ROOT, previewSlug: "pole" })).toEqual({
+      kind: "custom",
+      domain: "booking.kings.com",
+    });
+  });
+
+  it("host teknis tetap mode pratinjau", () => {
+    for (const h of ["localhost", "127.0.0.1", "pole-barber.vercel.app", "myhost"]) expect(isPreviewHost(h)).toBe(true);
+    expect(isPreviewHost("kingsbarber.com")).toBe(false);
+  });
+
   it("query pratinjau tidak berlaku di subdomain toko", () => {
     expect(resolveHost({ host: "kings.potong.id", rootDomain: ROOT, previewSlug: "pole" })).toMatchObject({
       slug: "kings",
@@ -56,6 +83,15 @@ describe("helper", () => {
     expect(isValidSlug("kings-barber")).toBe(true);
     expect(isValidSlug("ab")).toBe(false);
     expect(isValidSlug("Kings")).toBe(false);
+  });
+
+  it("normalizeCustomDomain", () => {
+    expect(normalizeCustomDomain(" https://WWW.Kings.com/booking?x=1 ")).toBe("kings.com");
+    expect(normalizeCustomDomain("booking.kings.co.id")).toBe("booking.kings.co.id");
+    expect(normalizeCustomDomain("kings")).toBeNull();
+    expect(normalizeCustomDomain("kings..com")).toBeNull();
+    expect(normalizeCustomDomain("-kings.com")).toBeNull();
+    expect(normalizeCustomDomain("kings_com.id")).toBeNull();
   });
 
   it("tenantUrl", () => {

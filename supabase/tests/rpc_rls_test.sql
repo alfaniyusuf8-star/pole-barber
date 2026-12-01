@@ -668,5 +668,45 @@ exception when others then
 end $$;
 reset role;
 
+-- ---------------------------------------------------------------------
+-- AKUN CAPSTER DIKELOLA ADMIN & DOMAIN SENDIRI
+-- ---------------------------------------------------------------------
+select pg_temp.ok((select count(*) from public.tenant_members where account_managed) = 0,
+  'account_managed default false');
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000011');
+set local role authenticated;
+do $$ begin
+  update public.tenant_members set account_managed = true where profile_id = auth.uid();
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: customer bisa ubah account_managed'; end if;
+  raise notice 'ok - customer tidak bisa menandai akunnya sendiri sebagai dikelola admin';
+end $$;
+do $$ begin
+  update public.tenants set custom_domain = 'curang.com' where slug = 'pole';
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: user bisa ubah domain toko'; end if;
+  raise notice 'ok - domain toko hanya bisa diubah server (service role)';
+end $$;
+reset role;
+update public.tenants set custom_domain = 'kingsbarber.com' where slug = 'kings';
+select pg_temp.ok((select slug from public.tenants where custom_domain = 'kingsbarber.com') = 'kings',
+  'domain sendiri tersimpan & bisa dicari');
+do $$ begin
+  update public.tenants set custom_domain = 'kingsbarber.com' where slug = 'pole';
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: satu domain dipakai dua toko'; end if;
+  raise notice 'ok - satu domain tidak bisa dipakai dua toko';
+end $$;
+do $$ begin
+  update public.tenants set custom_domain = 'www.KINGS.com' where slug = 'pole';
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: domain tidak dinormalisasi diterima'; end if;
+  raise notice 'ok - domain wajib huruf kecil tanpa www.';
+end $$;
+
 \echo '=== SEMUA TES LULUS (rollback) ==='
 rollback;

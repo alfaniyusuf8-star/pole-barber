@@ -36,6 +36,8 @@ async function LoginSection({ searchParams }: { searchParams: SearchParams }) {
   let notice: string | null = null;
   if (next.includes("#booking") || next.startsWith("/booking")) {
     notice = "Masuk dulu untuk mengonfirmasi booking — pilihan cabang, layanan, capster, dan jam kamu sudah tersimpan.";
+  } else if (sp.info === "terkonfirmasi") {
+    notice = "Email kamu sudah terkonfirmasi. Silakan masuk dengan email & password yang tadi didaftarkan.";
   } else if (sp.error === "confirm") {
     notice = "Link konfirmasi tidak valid atau kedaluwarsa. Coba masuk, atau daftar ulang.";
   } else if (next) {

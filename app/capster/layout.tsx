@@ -26,6 +26,9 @@ export default function CapsterLayout({ children }: { children: ReactNode }) {
             <Link href="/checkin" className={buttonClass("outline", "sm")}>
               <ScanLine className="size-4" /> Check-in QR
             </Link>
+            <Link href="/account#password" className={buttonClass("ghost", "sm", "hidden sm:inline-flex")}>
+              Akun
+            </Link>
             <Link href="/" className={buttonClass("ghost", "sm", "hidden sm:inline-flex")}>
               Situs
             </Link>

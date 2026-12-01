@@ -22,6 +22,14 @@ Tema hitam `#050505`, merah `#ff1f3d`, biru elektrik `#2563ff` ala barber pole; 
 - **Server**: `getCurrentTenant()` / `currentTenantId()` (`lib/tenant.ts`) membaca header dari proxy; semua query
   publik dan semua query service role di admin **wajib** difilter `tenant_id`.
 - **Storage**: file upload disimpan di `media/<tenant_id>/...`; policy hanya mengizinkan admin toko pemilik folder.
+- **Domain sendiri** (`/admin/domain`, owner toko): domain client ditambahkan ke project Vercel yang sama lewat
+  REST API (`lib/vercel-domains.ts`), halaman menampilkan record DNS yang harus dipasang, tombol "Cek ulang"
+  menandai `tenants.custom_domain_verified_at`. Proxy mengenali toko dari `tenants.custom_domain`. Email konfirmasi
+  daftar dari domain sendiri dikirim lewat subdomain toko (lolos allow-list Supabase) lalu kembali ke domain toko.
+  Butuh env `PLATFORM_VERCEL_TOKEN`, `PLATFORM_VERCEL_PROJECT_ID`, `PLATFORM_VERCEL_TEAM_ID`.
+- **Akun capster dari admin** (`/admin/capsters`): admin membuat akun login (email + password sementara, tampil
+  sekali), akun langsung ber-role capster. Reset password hanya untuk akun yang dibuat admin toko itu
+  (`tenant_members.account_managed`); semua user bisa ganti password di `/account#password`.
 
 ---
 
@@ -105,6 +113,9 @@ Salin `.env.example` → `.env.local` (lokal) dan isi juga di **Vercel → Setti
 | `NEXT_PUBLIC_ROOT_DOMAIN`              | domain utama platform, mis. `potongin.id` (subdomain = toko)                    |
 | `DEFAULT_TENANT_SLUG`                  | toko untuk host pratinjau (`*.vercel.app`, `localhost`), mis. `pole`            |
 | `NEXT_PUBLIC_PLATFORM_NAME`            | opsional, nama platform di domain utama                                         |
+| `PLATFORM_VERCEL_TOKEN`                | token Vercel untuk fitur domain sendiri. **Server only.**                       |
+| `PLATFORM_VERCEL_PROJECT_ID`           | id project Vercel (`prj_…`)                                                     |
+| `PLATFORM_VERCEL_TEAM_ID`              | id team Vercel (`team_…`)                                                       |
 
 **Domain**: tambahkan `domainkamu.com` dan `*.domainkamu.com` ke project Vercel. Wildcard butuh nameserver domain
 diarahkan ke Vercel (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`).
@@ -176,7 +187,7 @@ npm run dev                  # http://pole.localhost:3000 (toko), http://localho
 
 ```bash
 npm run typecheck && npm run lint && npm test   # TypeScript, ESLint, unit test (slot, zona waktu, format)
-DATABASE_URL=postgres://... npm run db:test     # 116 assertion RPC + RLS + isolasi antar toko (di-ROLLBACK)
+DATABASE_URL=postgres://... npm run db:test     # 122 assertion RPC + RLS + isolasi antar toko (di-ROLLBACK)
 ```
 
 `supabase/tests/rpc_rls_test.sql` memakai akun uji di `auth.users` lalu rollback — jalankan di DB lokal/staging,

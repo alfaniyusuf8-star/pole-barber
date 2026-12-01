@@ -30,20 +30,22 @@ type TenantRow = { id: string; slug: string; status: "trial" | "active" | "suspe
 const tenantCache = new Map<string, { at: number; value: TenantRow | null }>();
 const TENANT_TTL_MS = 30_000;
 
-async function lookupTenant(slug: string): Promise<TenantRow | null | "error"> {
-  const hit = tenantCache.get(slug);
+/** Cari toko berdasarkan slug (subdomain) atau domain sendiri. */
+async function lookupTenant(by: "slug" | "custom_domain", value: string): Promise<TenantRow | null | "error"> {
+  const key = `${by}:${value}`;
+  const hit = tenantCache.get(key);
   if (hit && Date.now() - hit.at < TENANT_TTL_MS) return hit.value;
   try {
     const res = await fetch(
-      `${supabaseUrl()}/rest/v1/tenants?slug=eq.${encodeURIComponent(slug)}&select=id,slug,status&limit=1`,
+      `${supabaseUrl()}/rest/v1/tenants?${by}=eq.${encodeURIComponent(value)}&select=id,slug,status&limit=1`,
       { headers: { apikey: supabasePublishableKey(), accept: "application/json" }, cache: "no-store" },
     );
     if (!res.ok) return "error";
     const rows = (await res.json()) as TenantRow[];
-    const value = rows[0] ?? null;
-    tenantCache.set(slug, { at: Date.now(), value });
+    const row = rows[0] ?? null;
+    tenantCache.set(key, { at: Date.now(), value: row });
     if (tenantCache.size > 500) tenantCache.delete(tenantCache.keys().next().value!);
-    return value;
+    return row;
   } catch {
     return "error";
   }
@@ -86,7 +88,10 @@ export async function handleRequest(request: NextRequest) {
     if (path.startsWith("/platform")) {
       rewrite = new URL("/_tidak-ada", url); // halaman platform tidak tersedia di situs toko
     } else {
-      const tenant = await lookupTenant(target.slug);
+      const tenant =
+        target.kind === "custom"
+          ? await lookupTenant("custom_domain", target.domain)
+          : await lookupTenant("slug", target.slug);
       if (tenant === "error") {
         return new NextResponse("Layanan sedang sibuk, coba muat ulang sebentar lagi.", {
           status: 503,
@@ -102,7 +107,12 @@ export async function handleRequest(request: NextRequest) {
         if (tenant.status === "suspended" && !SUSPENDED_ALLOWED.some((re) => re.test(path))) {
           rewrite = new URL(SUSPENDED_PATH, url);
         }
-        if (target.via === "preview" && previewParam && previewParam.toLowerCase() === tenant.slug) {
+        if (
+          target.kind === "tenant" &&
+          target.via === "preview" &&
+          previewParam &&
+          previewParam.toLowerCase() === tenant.slug
+        ) {
           setPreviewCookie = tenant.slug;
         }
       }

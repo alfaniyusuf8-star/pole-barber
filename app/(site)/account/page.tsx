@@ -12,6 +12,7 @@ import type { Booking, HomeServiceRequest, Loyalty } from "@/lib/types";
 import { cancelHomeServiceAction } from "@/app/actions/customer";
 import { LoyaltyCard } from "@/components/account/loyalty-card";
 import { ProfileForm } from "@/components/account/profile-form";
+import { ChangePasswordForm } from "@/components/account/change-password-form";
 import { Badge, BookingStatusBadge, HomeServiceStatusBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, Display, EmptyState, Eyebrow, FormAlert, Skeleton } from "@/components/ui/misc";
@@ -271,12 +272,22 @@ async function AccountView({ searchParams }: { searchParams: SearchParams }) {
         </Card>
       </div>
 
-      <Card className="max-w-xl">
-        <Display as="h2" className="mb-4 text-4xl text-white">
-          Profil
-        </Display>
-        <ProfileForm fullName={profile.full_name} phone={profile.phone ?? ""} email={profile.email ?? ""} />
-      </Card>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <Display as="h2" className="mb-4 text-4xl text-white">
+            Profil
+          </Display>
+          <ProfileForm fullName={profile.full_name} phone={profile.phone ?? ""} email={profile.email ?? ""} />
+        </Card>
+        <div id="password" className="scroll-mt-20">
+          <Card>
+            <Display as="h2" className="mb-4 text-4xl text-white">
+              Ganti password
+            </Display>
+            <ChangePasswordForm />
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }

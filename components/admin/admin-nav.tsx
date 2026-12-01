@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   CalendarClock,
   Crown,
+  Globe,
   Building2,
   House,
   Images,
@@ -27,6 +28,7 @@ const ITEMS = [
   { href: "/admin/capsters", label: "Capster", icon: UserRound },
   { href: "/admin/lookbook", label: "Lookbook", icon: Images },
   { href: "/admin/users", label: "Pengguna", icon: Users },
+  { href: "/admin/domain", label: "Domain", icon: Globe },
 ];
 
 export function AdminNav() {

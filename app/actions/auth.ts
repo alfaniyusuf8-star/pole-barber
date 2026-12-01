@@ -3,9 +3,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { requestOrigin } from "@/lib/origin";
 import { roleHome, safeNext } from "@/lib/safe-redirect";
-import { currentTenantId } from "@/lib/tenant";
+import { authEmailOrigin, currentTenantId, getCurrentTenant } from "@/lib/tenant";
 import type { UserRole } from "@/lib/types";
 
 export type AuthState = { error?: string; success?: string; fields?: Record<string, string> } | null;
@@ -102,7 +101,10 @@ export async function signUpAction(_prev: AuthState, formData: FormData): Promis
   }
 
   const next = safeNext(parsed.data.next, "");
-  const origin = await requestOrigin();
+  const { origin, returnToCustomDomain } = await authEmailOrigin(await getCurrentTenant());
+  const confirmParams = new URLSearchParams();
+  if (next) confirmParams.set("next", next);
+  if (returnToCustomDomain) confirmParams.set("kembali", "1");
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
@@ -114,7 +116,7 @@ export async function signUpAction(_prev: AuthState, formData: FormData): Promis
         // trigger handle_new_user -> otomatis jadi customer toko ini
         tenant_id: tenantId,
       },
-      emailRedirectTo: `${origin}/auth/confirm${next ? `?next=${encodeURIComponent(next)}` : ""}`,
+      emailRedirectTo: `${origin}/auth/confirm${confirmParams.size ? `?${confirmParams}` : ""}`,
     },
   });
   if (error) return { error: mapAuthError(error.message), fields };

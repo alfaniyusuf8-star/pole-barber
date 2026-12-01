@@ -3,7 +3,8 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { TENANT_ID_HEADER, TENANT_SLUG_HEADER } from "@/lib/tenant-host";
+import { requestOrigin } from "@/lib/origin";
+import { TENANT_ID_HEADER, TENANT_SLUG_HEADER, normalizeHost } from "@/lib/tenant-host";
 import type { Tenant } from "@/lib/types";
 
 export const TENANT_COLS =
@@ -32,4 +33,19 @@ export async function currentTenantId(): Promise<string> {
   const id = h.get(TENANT_ID_HEADER);
   if (!id) notFound();
   return id;
+}
+
+/**
+ * Origin untuk link di email Auth (konfirmasi daftar). Redirect URL Supabase hanya
+ * mengizinkan *.ROOT_DOMAIN, jadi pengunjung di domain sendiri toko diarahkan lewat
+ * subdomain toko, lalu dikembalikan ke domain toko setelah konfirmasi.
+ */
+export async function authEmailOrigin(tenant: Pick<Tenant, "slug" | "custom_domain">) {
+  const origin = await requestOrigin();
+  const root = normalizeHost(process.env.NEXT_PUBLIC_ROOT_DOMAIN);
+  if (!root) return { origin, returnToCustomDomain: false };
+  const host = new URL(origin).hostname;
+  const subdomain = `${tenant.slug}.${root}`;
+  if (host === subdomain) return { origin, returnToCustomDomain: false };
+  return { origin: `https://${subdomain}`, returnToCustomDomain: host === tenant.custom_domain };
 }

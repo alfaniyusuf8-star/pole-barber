@@ -2,7 +2,7 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { roleHome, safeNext } from "@/lib/safe-redirect";
-import { currentTenantId } from "@/lib/tenant";
+import { currentTenantId, getCurrentTenant } from "@/lib/tenant";
 import type { UserRole } from "@/lib/types";
 
 // Konfirmasi email / magic link. Mendukung template "token_hash" (disarankan
@@ -26,6 +26,17 @@ export async function GET(request: NextRequest) {
 
   if (!ok) {
     return NextResponse.redirect(new URL("/login?error=confirm", url.origin));
+  }
+
+  // Daftar dari domain sendiri toko: konfirmasi lewat subdomain, lalu kembali ke domain toko.
+  if (url.searchParams.get("kembali") === "1") {
+    const tenant = await getCurrentTenant();
+    if (tenant.custom_domain) {
+      const target = new URL(`https://${tenant.custom_domain}/login`);
+      target.searchParams.set("info", "terkonfirmasi");
+      if (next) target.searchParams.set("next", next);
+      return NextResponse.redirect(target);
+    }
   }
 
   const { data } = await supabase.auth.getClaims();

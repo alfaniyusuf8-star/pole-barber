@@ -6,6 +6,7 @@ import type { Branch, Capster, CapsterStatus } from "@/lib/types";
 import { adminSetCapsterStatus, linkCapsterAccount, saveCapster, unlinkCapsterAccount } from "@/app/actions/admin";
 import { AdminFlash, AdminHeader, BackInput, BranchScopeTabs } from "@/components/admin/ui";
 import { ImageUploadField } from "@/components/admin/image-upload-field";
+import { CreateCapsterAccountForm, ResetCapsterPasswordForm } from "@/components/admin/capster-account-forms";
 import { Badge, CapsterStatusBadge } from "@/components/ui/badge";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Card, CapsterAvatar, Skeleton } from "@/components/ui/misc";
@@ -32,6 +33,16 @@ async function CapstersView({ searchParams }: { searchParams: SearchParams }) {
     .select("*, profile:profiles(email, full_name)")
     .in("branch_id", scope.branchIds)
     .order("sort_order");
+  const linkedIds = (data ?? []).map((c) => c.profile_id as string | null).filter((v): v is string => Boolean(v));
+  const { data: managedRows } = linkedIds.length
+    ? await scope.admin
+        .from("tenant_members")
+        .select("profile_id")
+        .eq("tenant_id", scope.tenantId)
+        .eq("account_managed", true)
+        .in("profile_id", linkedIds)
+    : { data: [] as { profile_id: string }[] };
+  const managed = new Set((managedRows ?? []).map((r) => r.profile_id as string));
   const capsters = (data ?? []) as CapsterRow[];
   const back = scope.selected ? `/admin/capsters?branch=${scope.selected.slug}` : "/admin/capsters";
 
@@ -87,31 +98,50 @@ async function CapstersView({ searchParams }: { searchParams: SearchParams }) {
                 <div className="rounded-2xl border border-line bg-ink-3 p-4">
                   <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-zinc-500">Akun login capster</p>
                   {c.profile ? (
-                    <form action={unlinkCapsterAccount} className="mt-3 space-y-3">
-                      <BackInput value={back} />
-                      <input type="hidden" name="capster_id" value={c.id} />
+                    <div className="mt-3 space-y-3">
                       <p className="text-sm text-zinc-300">
                         Tertaut ke <b className="text-white">{c.profile.email}</b> ({c.profile.full_name}). Login akun
                         ini langsung masuk ke konsol capster.
                       </p>
-                      <SubmitButton variant="danger" size="sm" pendingLabel="…">
-                        Lepas akun
-                      </SubmitButton>
-                    </form>
+                      {c.profile_id && managed.has(c.profile_id) ? (
+                        <ResetCapsterPasswordForm capsterId={c.id} />
+                      ) : (
+                        <p className="text-xs text-zinc-500">
+                          Akun didaftarkan sendiri oleh capster — password hanya bisa diganti pemiliknya.
+                        </p>
+                      )}
+                      <form action={unlinkCapsterAccount}>
+                        <BackInput value={back} />
+                        <input type="hidden" name="capster_id" value={c.id} />
+                        <SubmitButton variant="danger" size="sm" pendingLabel="…">
+                          Lepas akun
+                        </SubmitButton>
+                      </form>
+                    </div>
                   ) : (
-                    <form action={linkCapsterAccount} className="mt-3 space-y-3">
-                      <BackInput value={back} />
-                      <input type="hidden" name="capster_id" value={c.id} />
-                      <p className="text-sm text-zinc-400">
-                        Capster daftar akun biasa dulu, lalu tautkan emailnya di sini (role otomatis jadi capster).
-                      </p>
-                      <Field label="Email akun" htmlFor={`le-${c.id}`}>
-                        <Input id={`le-${c.id}`} name="email" type="email" required placeholder="capster@email.com" />
-                      </Field>
-                      <SubmitButton variant="blue" size="sm" pendingLabel="Menautkan…">
-                        Tautkan akun
-                      </SubmitButton>
-                    </form>
+                    <div className="mt-3 space-y-5">
+                      <div className="space-y-2">
+                        <p className="text-sm text-zinc-300">
+                          <b className="text-white">Buat akun baru</b> — isi email capster, password sementara dibuat
+                          otomatis dan langsung bisa dipakai login.
+                        </p>
+                        <CreateCapsterAccountForm capsterId={c.id} />
+                      </div>
+                      <form action={linkCapsterAccount} className="space-y-3 border-t border-line pt-4">
+                        <BackInput value={back} />
+                        <input type="hidden" name="capster_id" value={c.id} />
+                        <p className="text-sm text-zinc-400">
+                          Atau <b className="text-zinc-200">tautkan akun yang sudah ada</b> (capster sudah daftar
+                          sendiri).
+                        </p>
+                        <Field label="Email akun" htmlFor={`le-${c.id}`}>
+                          <Input id={`le-${c.id}`} name="email" type="email" required placeholder="capster@email.com" />
+                        </Field>
+                        <SubmitButton variant="blue" size="sm" pendingLabel="Menautkan…">
+                          Tautkan akun
+                        </SubmitButton>
+                      </form>
+                    </div>
                   )}
                 </div>
               </div>
