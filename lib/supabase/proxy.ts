@@ -1,8 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/env";
+import {
+  PREVIEW_COOKIE,
+  PREVIEW_QUERY,
+  TENANT_ID_HEADER,
+  TENANT_SLUG_HEADER,
+  resolveHost,
+} from "@/lib/tenant-host";
 
-/** Rute yang wajib login (cek optimistis; otorisasi role tetap di server). */
+/** Rute toko yang wajib login (cek optimistis; otorisasi role tetap di server). */
 const PROTECTED: RegExp[] = [
   /^\/account(\/|$)/,
   /^\/admin(\/|$)/,
@@ -11,30 +18,130 @@ const PROTECTED: RegExp[] = [
   /^\/booking\/[^/]+/,
 ];
 
+/** Saat toko di-suspend, hanya pemilik yang masih bisa masuk (untuk melihat status). */
+const SUSPENDED_ALLOWED: RegExp[] = [/^\/admin(\/|$)/, /^\/login$/, /^\/auth\//];
+
+const NOT_FOUND_PATH = "/platform/toko-tidak-ditemukan";
+const SUSPENDED_PATH = "/platform/toko-nonaktif";
+
+type TenantRow = { id: string; slug: string; status: "trial" | "active" | "suspended" };
+
+// Cache kecil per instance server: proxy berjalan di setiap request.
+const tenantCache = new Map<string, { at: number; value: TenantRow | null }>();
+const TENANT_TTL_MS = 30_000;
+
+async function lookupTenant(slug: string): Promise<TenantRow | null | "error"> {
+  const hit = tenantCache.get(slug);
+  if (hit && Date.now() - hit.at < TENANT_TTL_MS) return hit.value;
+  try {
+    const res = await fetch(
+      `${supabaseUrl()}/rest/v1/tenants?slug=eq.${encodeURIComponent(slug)}&select=id,slug,status&limit=1`,
+      { headers: { apikey: supabasePublishableKey(), accept: "application/json" }, cache: "no-store" },
+    );
+    if (!res.ok) return "error";
+    const rows = (await res.json()) as TenantRow[];
+    const value = rows[0] ?? null;
+    tenantCache.set(slug, { at: Date.now(), value });
+    if (tenantCache.size > 500) tenantCache.delete(tenantCache.keys().next().value!);
+    return value;
+  } catch {
+    return "error";
+  }
+}
+
 function hasAuthCookie(request: NextRequest) {
   return request.cookies.getAll().some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
 }
 
-export async function updateSession(request: NextRequest) {
-  const path = request.nextUrl.pathname;
-  const isProtected = PROTECTED.some((re) => re.test(path));
+export async function handleRequest(request: NextRequest) {
+  const url = request.nextUrl;
+  const path = url.pathname;
+  const previewParam = url.searchParams.get(PREVIEW_QUERY);
+
+  // x-forwarded-host dulu: render internal Next (mis. redirect setelah Server Action)
+  // memanggil server lewat origin internal, host asli hanya ada di header ini.
+  // Memalsukan host tidak memberi hak apa pun: otorisasi tetap per keanggotaan toko di DB.
+  const target = resolveHost({
+    host: request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host,
+    rootDomain: process.env.NEXT_PUBLIC_ROOT_DOMAIN,
+    previewSlug: previewParam ?? request.cookies.get(PREVIEW_COOKIE)?.value,
+    defaultSlug: process.env.DEFAULT_TENANT_SLUG,
+  });
+
+  // Header toko HANYA boleh diisi proxy (header kiriman browser dibuang).
+  const headers = new Headers(request.headers);
+  headers.delete(TENANT_ID_HEADER);
+  headers.delete(TENANT_SLUG_HEADER);
+
+  let rewrite: URL | null = null;
+  let isTenant = false;
+  let setPreviewCookie: string | null = null;
+
+  if (target.kind === "invalid") {
+    rewrite = new URL(NOT_FOUND_PATH, url);
+  } else if (target.kind === "platform") {
+    rewrite = new URL(path.startsWith("/platform") ? path : `/platform${path === "/" ? "" : path}`, url);
+    rewrite.search = url.search;
+  } else {
+    if (path.startsWith("/platform")) {
+      rewrite = new URL("/_tidak-ada", url); // halaman platform tidak tersedia di situs toko
+    } else {
+      const tenant = await lookupTenant(target.slug);
+      if (tenant === "error") {
+        return new NextResponse("Layanan sedang sibuk, coba muat ulang sebentar lagi.", {
+          status: 503,
+          headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "5" },
+        });
+      }
+      if (!tenant) {
+        rewrite = new URL(NOT_FOUND_PATH, url);
+      } else {
+        headers.set(TENANT_ID_HEADER, tenant.id);
+        headers.set(TENANT_SLUG_HEADER, tenant.slug);
+        isTenant = true;
+        if (tenant.status === "suspended" && !SUSPENDED_ALLOWED.some((re) => re.test(path))) {
+          rewrite = new URL(SUSPENDED_PATH, url);
+        }
+        if (target.via === "preview" && previewParam && previewParam.toLowerCase() === tenant.slug) {
+          setPreviewCookie = tenant.slug;
+        }
+      }
+    }
+  }
+
+  const isProtected = isTenant && !rewrite && PROTECTED.some((re) => re.test(path));
+
+  const build = () => {
+    const res = rewrite
+      ? NextResponse.rewrite(rewrite, { request: { headers } })
+      : NextResponse.next({ request: { headers } });
+    if (setPreviewCookie) {
+      res.cookies.set(PREVIEW_COOKIE, setPreviewCookie, {
+        path: "/",
+        sameSite: "lax",
+        maxAge: 60 * 60 * 24 * 30,
+      });
+    }
+    return res;
+  };
 
   // Pengunjung anonim tanpa cookie sesi: tidak perlu menyentuh Auth sama sekali.
   if (!hasAuthCookie(request)) {
-    return isProtected ? redirectToLogin(request) : NextResponse.next({ request });
+    return isProtected ? redirectToLogin(request) : build();
   }
 
-  let response = NextResponse.next({ request });
+  let response = build();
   const supabase = createServerClient(supabaseUrl(), supabasePublishableKey(), {
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet, headers) {
+      setAll(cookiesToSet, extraHeaders) {
         for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
-        response = NextResponse.next({ request });
+        headers.set("cookie", request.headers.get("cookie") ?? "");
+        response = build();
         for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options);
-        for (const [key, value] of Object.entries(headers ?? {})) response.headers.set(key, value);
+        for (const [key, value] of Object.entries(extraHeaders ?? {})) response.headers.set(key, value);
       },
     },
   });
@@ -52,10 +159,19 @@ export async function updateSession(request: NextRequest) {
   return response;
 }
 
+/** Origin yang dilihat browser (host asli, bukan host internal server). */
+function publicOrigin(request: NextRequest) {
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? request.nextUrl.host)
+    .split(",")[0]!
+    .trim();
+  const proto =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ??
+    (/^(localhost|127\.|[^:]+\.localhost)/.test(host) ? "http" : request.nextUrl.protocol.replace(":", ""));
+  return `${proto}://${host}`;
+}
+
 function redirectToLogin(request: NextRequest) {
-  const url = request.nextUrl.clone();
-  url.pathname = "/login";
-  url.search = "";
+  const url = new URL("/login", publicOrigin(request));
   url.searchParams.set("next", request.nextUrl.pathname + request.nextUrl.search);
   return NextResponse.redirect(url);
 }

@@ -23,6 +23,17 @@ function done(formData: FormData, fallback: string, kind: "ok" | "err", message:
   redirect(withMessage(backPath(formData, fallback), kind, message));
 }
 
+/** Pesan error DB yang ramah. FK komposit menolak data yang menyilang toko. */
+function dbError(message: string, duplicate: string) {
+  if (message.includes("duplicate")) return duplicate;
+  if (message.includes("foreign key")) return "Data cabang / layanan / capster tidak valid untuk toko ini.";
+  return message;
+}
+
+// CATATAN KEAMANAN: createAdminClient() melewati RLS. Setiap query di file ini
+// WAJIB dibatasi .eq("tenant_id", ctx.tenantId) (atau insert dengan tenant_id
+// eksplisit) supaya admin toko A tidak pernah bisa menyentuh data toko B.
+
 // =====================================================================
 // BOOKING (lewat RPC dengan sesi admin -> validasi bisnis tetap di DB)
 // =====================================================================
@@ -106,7 +117,7 @@ export async function saveBranch(formData: FormData) {
   const ctx = await requireAdmin();
   const branchId = optStr(formData, "id");
   if (!branchId && !ctx.isSuper)
-    done(formData, "/admin/branches", "err", "Hanya super admin yang bisa menambah cabang.");
+    done(formData, "/admin/branches", "err", "Hanya owner toko yang bisa menambah cabang.");
   if (branchId && !ctx.canAccess(branchId)) done(formData, "/admin/branches", "err", "Tidak diizinkan.");
 
   const name = str(formData, "name");
@@ -130,16 +141,14 @@ export async function saveBranch(formData: FormData) {
   if (row.close_time <= row.open_time) done(formData, "/admin/branches", "err", "Jam tutup harus setelah jam buka.");
 
   const admin = createAdminClient();
-  const { error } = branchId
-    ? await admin.from("branches").update(row).eq("id", branchId)
-    : await admin.from("branches").insert(row);
-  if (error)
-    done(
-      formData,
-      "/admin/branches",
-      "err",
-      error.message.includes("duplicate") ? "Slug sudah dipakai cabang lain." : error.message,
-    );
+  const { data: saved, error } = branchId
+    ? await admin.from("branches").update(row).eq("id", branchId).eq("tenant_id", ctx.tenantId).select("id")
+    : await admin
+        .from("branches")
+        .insert({ ...row, tenant_id: ctx.tenantId })
+        .select("id");
+  if (error) done(formData, "/admin/branches", "err", dbError(error.message, "Slug sudah dipakai cabang lain."));
+  if (!saved?.length) done(formData, "/admin/branches", "err", "Cabang tidak ditemukan.");
   revalidatePath("/", "layout");
   done(formData, "/admin/branches", "ok", `Cabang ${name} tersimpan.`);
 }
@@ -155,10 +164,16 @@ export async function saveService(formData: FormData) {
     done(formData, "/admin/services", "err", "Admin cabang hanya bisa mengelola layanan eksklusif cabangnya.");
   }
   const admin = createAdminClient();
-  if (serviceId && !ctx.isSuper) {
-    const { data: existing } = await admin.from("services").select("branch_id").eq("id", serviceId).maybeSingle();
-    if (existing?.branch_id !== ctx.scopeBranchId)
-      done(formData, "/admin/services", "err", "Layanan global hanya bisa diubah super admin.");
+  if (serviceId) {
+    const { data: existing } = await admin
+      .from("services")
+      .select("branch_id")
+      .eq("id", serviceId)
+      .eq("tenant_id", ctx.tenantId)
+      .maybeSingle();
+    if (!existing) done(formData, "/admin/services", "err", "Layanan tidak ditemukan.");
+    if (!ctx.isSuper && existing.branch_id !== ctx.scopeBranchId)
+      done(formData, "/admin/services", "err", "Layanan global hanya bisa diubah owner toko.");
   }
   const name = str(formData, "name");
   if (name.length < 2) done(formData, "/admin/services", "err", "Nama layanan wajib diisi.");
@@ -175,15 +190,9 @@ export async function saveService(formData: FormData) {
     sort_order: int(formData, "sort_order", 0),
   };
   const { error } = serviceId
-    ? await admin.from("services").update(row).eq("id", serviceId)
-    : await admin.from("services").insert(row);
-  if (error)
-    done(
-      formData,
-      "/admin/services",
-      "err",
-      error.message.includes("duplicate") ? "Slug layanan sudah dipakai." : error.message,
-    );
+    ? await admin.from("services").update(row).eq("id", serviceId).eq("tenant_id", ctx.tenantId)
+    : await admin.from("services").insert({ ...row, tenant_id: ctx.tenantId });
+  if (error) done(formData, "/admin/services", "err", dbError(error.message, "Slug layanan sudah dipakai."));
   revalidatePath("/", "layout");
   done(formData, "/admin/services", "ok", `Layanan ${name} tersimpan.`);
 }
@@ -193,32 +202,43 @@ export async function saveBranchPrices(formData: FormData) {
   const ctx = await requireAdmin();
   const serviceId = id.safeParse(formData.get("service_id"));
   if (!serviceId.success) done(formData, "/admin/services", "err", "Layanan tidak valid.");
+  const admin = createAdminClient();
+  const { data: tenantBranches } = await admin.from("branches").select("id").eq("tenant_id", ctx.tenantId);
+  const own = new Set((tenantBranches ?? []).map((b) => b.id as string));
   const branchIds = formData
     .getAll("branch_ids")
     .map(String)
-    .filter((b) => ctx.canAccess(b));
-  const admin = createAdminClient();
+    .filter((b) => own.has(b) && ctx.canAccess(b));
+  const { data: service } = await admin
+    .from("services")
+    .select("base_price")
+    .eq("id", serviceId.data)
+    .eq("tenant_id", ctx.tenantId)
+    .maybeSingle();
+  if (!service) done(formData, "/admin/services", "err", "Layanan tidak ditemukan.");
   for (const branchId of branchIds) {
     const priceRaw = str(formData, `price_${branchId}`);
     const homeRaw = str(formData, `home_${branchId}`);
     const available = bool(formData, `avail_${branchId}`);
     if (!priceRaw && !homeRaw && available) {
-      await admin.from("branch_service_prices").delete().eq("branch_id", branchId).eq("service_id", serviceId.data);
+      await admin
+        .from("branch_service_prices")
+        .delete()
+        .eq("tenant_id", ctx.tenantId)
+        .eq("branch_id", branchId)
+        .eq("service_id", serviceId.data);
       continue;
     }
-    let price = Number(priceRaw.replace(/\D/g, ""));
-    if (!priceRaw) {
-      const { data: s } = await admin.from("services").select("base_price").eq("id", serviceId.data).single();
-      price = s?.base_price ?? 0;
-    }
+    const price = priceRaw ? Number(priceRaw.replace(/\D/g, "")) : service.base_price;
     const { error } = await admin.from("branch_service_prices").upsert({
+      tenant_id: ctx.tenantId,
       branch_id: branchId,
       service_id: serviceId.data,
       price,
       home_service_price: homeRaw ? Number(homeRaw.replace(/\D/g, "")) : null,
       is_available: available,
     });
-    if (error) done(formData, "/admin/services", "err", error.message);
+    if (error) done(formData, "/admin/services", "err", dbError(error.message, error.message));
   }
   revalidatePath("/", "layout");
   done(formData, "/admin/services", "ok", "Harga per cabang tersimpan.");
@@ -233,9 +253,14 @@ export async function saveCapster(formData: FormData) {
   const branchId = str(formData, "branch_id");
   if (!ctx.canAccess(branchId)) done(formData, "/admin/capsters", "err", "Tidak diizinkan untuk cabang ini.");
   const admin = createAdminClient();
-  if (capsterId && !ctx.isSuper) {
-    const { data: existing } = await admin.from("capsters").select("branch_id").eq("id", capsterId).maybeSingle();
-    if (!ctx.canAccess(existing?.branch_id)) done(formData, "/admin/capsters", "err", "Tidak diizinkan.");
+  if (capsterId) {
+    const { data: existing } = await admin
+      .from("capsters")
+      .select("branch_id")
+      .eq("id", capsterId)
+      .eq("tenant_id", ctx.tenantId)
+      .maybeSingle();
+    if (!existing || !ctx.canAccess(existing.branch_id)) done(formData, "/admin/capsters", "err", "Tidak diizinkan.");
   }
   const name = str(formData, "name");
   if (name.length < 2) done(formData, "/admin/capsters", "err", "Nama capster wajib diisi.");
@@ -257,19 +282,24 @@ export async function saveCapster(formData: FormData) {
     sort_order: int(formData, "sort_order", 0),
   };
   const { error } = capsterId
-    ? await admin.from("capsters").update(row).eq("id", capsterId)
-    : await admin.from("capsters").insert(row);
-  if (error)
-    done(
-      formData,
-      "/admin/capsters",
-      "err",
-      error.message.includes("duplicate") ? "Slug capster sudah dipakai." : error.message,
-    );
+    ? await admin.from("capsters").update(row).eq("id", capsterId).eq("tenant_id", ctx.tenantId)
+    : await admin.from("capsters").insert({ ...row, tenant_id: ctx.tenantId });
+  if (error) done(formData, "/admin/capsters", "err", dbError(error.message, "Slug capster sudah dipakai."));
   // jaga konsistensi cabang akun capster yang tertaut
   if (capsterId) {
-    const { data: c } = await admin.from("capsters").select("profile_id").eq("id", capsterId).maybeSingle();
-    if (c?.profile_id) await admin.from("profiles").update({ branch_id: branchId }).eq("id", c.profile_id);
+    const { data: c } = await admin
+      .from("capsters")
+      .select("profile_id")
+      .eq("id", capsterId)
+      .eq("tenant_id", ctx.tenantId)
+      .maybeSingle();
+    if (c?.profile_id)
+      await admin
+        .from("tenant_members")
+        .update({ branch_id: branchId })
+        .eq("tenant_id", ctx.tenantId)
+        .eq("profile_id", c.profile_id)
+        .eq("role", "capster");
   }
   revalidatePath("/", "layout");
   done(formData, "/admin/capsters", "ok", `Capster ${name} tersimpan.`);
@@ -286,17 +316,43 @@ export async function linkCapsterAccount(formData: FormData) {
     .from("capsters")
     .select("id, branch_id, name")
     .eq("id", capsterId.data)
+    .eq("tenant_id", ctx.tenantId)
     .maybeSingle();
   if (!capster || !ctx.canAccess(capster.branch_id))
     done(formData, "/admin/capsters", "err", "Capster tidak ditemukan.");
-  const { data: profile } = await admin.from("profiles").select("id, role").ilike("email", email).maybeSingle();
+  const { data: profile } = await admin.from("profiles").select("id").ilike("email", email).maybeSingle();
   if (!profile)
     done(formData, "/admin/capsters", "err", `Belum ada akun dengan email ${email}. Minta capster daftar dulu.`);
-  if (profile.role === "admin") done(formData, "/admin/capsters", "err", "Akun admin tidak bisa dijadikan capster.");
-  await admin.from("capsters").update({ profile_id: null }).eq("profile_id", profile.id);
-  const { error } = await admin.from("capsters").update({ profile_id: profile.id }).eq("id", capster.id);
+  const { data: member } = await admin
+    .from("tenant_members")
+    .select("role")
+    .eq("tenant_id", ctx.tenantId)
+    .eq("profile_id", profile.id)
+    .maybeSingle();
+  if (member?.role === "admin") done(formData, "/admin/capsters", "err", "Akun admin tidak bisa dijadikan capster.");
+  const { data: linkedElsewhere } = await admin
+    .from("capsters")
+    .select("id, tenant_id")
+    .eq("profile_id", profile.id)
+    .maybeSingle();
+  if (linkedElsewhere && linkedElsewhere.tenant_id !== ctx.tenantId)
+    done(formData, "/admin/capsters", "err", "Akun ini sudah tertaut sebagai capster di barbershop lain.");
+  if (!member) {
+    const { error: joinErr } = await admin.rpc("ensure_member", { p_tenant: ctx.tenantId, p_profile: profile.id });
+    if (joinErr) done(formData, "/admin/capsters", "err", joinErr.message);
+  }
+  await admin.from("capsters").update({ profile_id: null }).eq("tenant_id", ctx.tenantId).eq("profile_id", profile.id);
+  const { error } = await admin
+    .from("capsters")
+    .update({ profile_id: profile.id })
+    .eq("id", capster.id)
+    .eq("tenant_id", ctx.tenantId);
   if (error) done(formData, "/admin/capsters", "err", error.message);
-  await admin.from("profiles").update({ role: "capster", branch_id: capster.branch_id }).eq("id", profile.id);
+  await admin
+    .from("tenant_members")
+    .update({ role: "capster", branch_id: capster.branch_id })
+    .eq("tenant_id", ctx.tenantId)
+    .eq("profile_id", profile.id);
   revalidatePath("/admin/capsters");
   done(formData, "/admin/capsters", "ok", `${email} sekarang login sebagai capster ${capster.name}.`);
 }
@@ -310,16 +366,18 @@ export async function unlinkCapsterAccount(formData: FormData) {
     .from("capsters")
     .select("id, branch_id, profile_id")
     .eq("id", capsterId.data)
+    .eq("tenant_id", ctx.tenantId)
     .maybeSingle();
   if (!capster || !ctx.canAccess(capster.branch_id)) done(formData, "/admin/capsters", "err", "Tidak diizinkan.");
   if (capster.profile_id) {
     await admin
-      .from("profiles")
+      .from("tenant_members")
       .update({ role: "customer", branch_id: null })
-      .eq("id", capster.profile_id)
+      .eq("tenant_id", ctx.tenantId)
+      .eq("profile_id", capster.profile_id)
       .eq("role", "capster");
   }
-  await admin.from("capsters").update({ profile_id: null }).eq("id", capster.id);
+  await admin.from("capsters").update({ profile_id: null }).eq("id", capster.id).eq("tenant_id", ctx.tenantId);
   revalidatePath("/admin/capsters");
   done(formData, "/admin/capsters", "ok", "Akun dilepas dari capster (kembali jadi customer).");
 }
@@ -394,7 +452,7 @@ export async function membershipDecision(formData: FormData) {
 
 export async function saveTier(formData: FormData) {
   const ctx = await requireAdmin();
-  if (!ctx.isSuper) done(formData, "/admin/memberships", "err", "Hanya super admin yang bisa mengubah tier.");
+  if (!ctx.isSuper) done(formData, "/admin/memberships", "err", "Hanya owner toko yang bisa mengubah tier.");
   const tierId = id.safeParse(formData.get("id"));
   if (!tierId.success) done(formData, "/admin/memberships", "err", "Tier tidak valid.");
   const multiplier = Number(str(formData, "point_multiplier").replace(",", "."));
@@ -414,7 +472,8 @@ export async function saveTier(formData: FormData) {
         .filter(Boolean),
       is_active: bool(formData, "is_active"),
     })
-    .eq("id", tierId.data);
+    .eq("id", tierId.data)
+    .eq("tenant_id", ctx.tenantId);
   if (error) done(formData, "/admin/memberships", "err", error.message);
   revalidatePath("/", "layout");
   done(formData, "/admin/memberships", "ok", "Tier tersimpan.");
@@ -431,9 +490,14 @@ export async function saveLookbookItem(formData: FormData) {
   const title = str(formData, "title");
   if (title.length < 2) done(formData, "/admin/lookbook", "err", "Judul wajib diisi.");
   const admin = createAdminClient();
-  if (itemId && !ctx.isSuper) {
-    const { data: existing } = await admin.from("lookbook_items").select("branch_id").eq("id", itemId).maybeSingle();
-    if (!ctx.canAccess(existing?.branch_id)) done(formData, "/admin/lookbook", "err", "Tidak diizinkan.");
+  if (itemId) {
+    const { data: existing } = await admin
+      .from("lookbook_items")
+      .select("branch_id")
+      .eq("id", itemId)
+      .eq("tenant_id", ctx.tenantId)
+      .maybeSingle();
+    if (!existing || !ctx.canAccess(existing.branch_id)) done(formData, "/admin/lookbook", "err", "Tidak diizinkan.");
   }
   const row = {
     title,
@@ -447,9 +511,9 @@ export async function saveLookbookItem(formData: FormData) {
     sort_order: int(formData, "sort_order", 0),
   };
   const { error } = itemId
-    ? await admin.from("lookbook_items").update(row).eq("id", itemId)
-    : await admin.from("lookbook_items").insert(row);
-  if (error) done(formData, "/admin/lookbook", "err", error.message);
+    ? await admin.from("lookbook_items").update(row).eq("id", itemId).eq("tenant_id", ctx.tenantId)
+    : await admin.from("lookbook_items").insert({ ...row, tenant_id: ctx.tenantId });
+  if (error) done(formData, "/admin/lookbook", "err", dbError(error.message, error.message));
   revalidatePath("/", "layout");
   done(formData, "/admin/lookbook", "ok", `"${title}" tersimpan.`);
 }
@@ -459,19 +523,24 @@ export async function deleteLookbookItem(formData: FormData) {
   const itemId = id.safeParse(formData.get("id"));
   if (!itemId.success) done(formData, "/admin/lookbook", "err", "Item tidak valid.");
   const admin = createAdminClient();
-  const { data: existing } = await admin.from("lookbook_items").select("branch_id").eq("id", itemId.data).maybeSingle();
+  const { data: existing } = await admin
+    .from("lookbook_items")
+    .select("branch_id")
+    .eq("id", itemId.data)
+    .eq("tenant_id", ctx.tenantId)
+    .maybeSingle();
   if (!existing || !ctx.canAccess(existing.branch_id)) done(formData, "/admin/lookbook", "err", "Tidak diizinkan.");
-  await admin.from("lookbook_items").delete().eq("id", itemId.data);
+  await admin.from("lookbook_items").delete().eq("id", itemId.data).eq("tenant_id", ctx.tenantId);
   revalidatePath("/", "layout");
   done(formData, "/admin/lookbook", "ok", "Item dihapus.");
 }
 
 // =====================================================================
-// PENGGUNA & ROLE (super admin)
+// PENGGUNA & ROLE (owner toko) — role berlaku per toko (tenant_members)
 // =====================================================================
 export async function setUserRole(formData: FormData) {
   const ctx = await requireAdmin();
-  if (!ctx.isSuper) done(formData, "/admin/users", "err", "Hanya super admin yang bisa mengubah role.");
+  if (!ctx.isSuper) done(formData, "/admin/users", "err", "Hanya owner toko yang bisa mengubah role.");
   const userId = id.safeParse(formData.get("user_id"));
   const role = z.enum(["customer", "capster", "admin"]).safeParse(formData.get("role"));
   if (!userId.success || !role.success) done(formData, "/admin/users", "err", "Data tidak valid.");
@@ -479,12 +548,20 @@ export async function setUserRole(formData: FormData) {
   const branchId = optStr(formData, "branch_id");
   const admin = createAdminClient();
   if (role.data === "capster" && !branchId) done(formData, "/admin/users", "err", "Capster wajib punya cabang.");
-  const { error } = await admin
-    .from("profiles")
+  const { data: updated, error } = await admin
+    .from("tenant_members")
     .update({ role: role.data, branch_id: role.data === "customer" ? null : branchId })
-    .eq("id", userId.data);
-  if (error) done(formData, "/admin/users", "err", error.message);
-  if (role.data !== "capster") await admin.from("capsters").update({ profile_id: null }).eq("profile_id", userId.data);
+    .eq("tenant_id", ctx.tenantId)
+    .eq("profile_id", userId.data)
+    .select("profile_id");
+  if (error) done(formData, "/admin/users", "err", dbError(error.message, error.message));
+  if (!updated?.length) done(formData, "/admin/users", "err", "Pengguna bukan member toko ini.");
+  if (role.data !== "capster")
+    await admin
+      .from("capsters")
+      .update({ profile_id: null })
+      .eq("tenant_id", ctx.tenantId)
+      .eq("profile_id", userId.data);
   revalidatePath("/admin/users");
   done(formData, "/admin/users", "ok", "Role diperbarui.");
 }

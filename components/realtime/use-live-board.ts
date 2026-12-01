@@ -10,10 +10,16 @@ type CapsterPatch = Pick<Capster, "id" | "status" | "status_updated_at"> & Parti
 
 /**
  * Status capster + antrian per cabang secara realtime.
- * - Realtime: postgres_changes di tabel capsters & branch_queue_live (publik, RLS read).
+ * - Realtime: postgres_changes di tabel capsters & branch_queue_live (publik, RLS read),
+ *   difilter tenant_id supaya hanya menerima perubahan toko ini.
  * - Fallback: polling RPC get_branch_queue_count tiap 45 dtk & saat tab aktif lagi.
  */
-export function useLiveBoard(initialCapsters: Capster[], initialQueue: QueueCount[], channelName: string) {
+export function useLiveBoard(
+  initialCapsters: Capster[],
+  initialQueue: QueueCount[],
+  channelName: string,
+  tenantId: string,
+) {
   const [capsters, setCapsters] = useState(initialCapsters);
   const [queue, setQueue] = useState<Record<string, QueueCount>>(() =>
     Object.fromEntries(initialQueue.map((q) => [q.branch_id, q])),
@@ -29,8 +35,12 @@ export function useLiveBoard(initialCapsters: Capster[], initialQueue: QueueCoun
 
     const refresh = async () => {
       const [caps, q] = await Promise.all([
-        supabase.from("capsters").select("id, status, status_updated_at").eq("is_active", true),
-        supabase.rpc("get_branch_queue_count", { p_branch_id: null }),
+        supabase
+          .from("capsters")
+          .select("id, status, status_updated_at")
+          .eq("tenant_id", tenantId)
+          .eq("is_active", true),
+        supabase.rpc("get_branch_queue_count", { p_tenant_id: tenantId }),
       ]);
       if (cancelled) return;
       if (caps.data) {
@@ -43,16 +53,24 @@ export function useLiveBoard(initialCapsters: Capster[], initialQueue: QueueCoun
     };
 
     const channel = supabase
-      .channel(channelName)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "capsters" }, (payload) => {
-        applyCapster(payload.new as CapsterPatch);
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "branch_queue_live" }, (payload) => {
-        const row = payload.new as QueueCount | undefined;
-        if (row?.branch_id) {
-          setQueue((prev) => ({ ...prev, [row.branch_id]: { ...prev[row.branch_id], ...row } }));
-        }
-      })
+      .channel(`${channelName}-${tenantId}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "capsters", filter: `tenant_id=eq.${tenantId}` },
+        (payload) => {
+          applyCapster(payload.new as CapsterPatch);
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "branch_queue_live", filter: `tenant_id=eq.${tenantId}` },
+        (payload) => {
+          const row = payload.new as QueueCount | undefined;
+          if (row?.branch_id) {
+            setQueue((prev) => ({ ...prev, [row.branch_id]: { ...prev[row.branch_id], ...row } }));
+          }
+        },
+      )
       .subscribe((status) => {
         if (cancelled) return;
         if (status === "SUBSCRIBED") setLive("live");
@@ -73,7 +91,7 @@ export function useLiveBoard(initialCapsters: Capster[], initialQueue: QueueCoun
       document.removeEventListener("visibilitychange", onVisible);
       void supabase.removeChannel(channel);
     };
-  }, [channelName]);
+  }, [channelName, tenantId]);
 
   return { capsters, queue, live };
 }

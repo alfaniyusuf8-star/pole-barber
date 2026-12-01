@@ -82,19 +82,43 @@ export interface Capster {
   sort_order: number;
 }
 
+export type TenantStatus = "trial" | "active" | "suspended";
+
+export interface Tenant {
+  id: string;
+  slug: string;
+  name: string;
+  short_name: string;
+  tagline: string;
+  payment_instructions: string[];
+  status: TenantStatus;
+  trial_ends_at: string | null;
+  plan: string;
+  custom_domain: string | null;
+  settings: Record<string, unknown>;
+}
+
+/**
+ * User yang sedang login DI TOKO INI: data pribadi (profiles) + keanggotaan
+ * toko (tenant_members). role/branch_id/poin/referral selalu per toko.
+ * is_member=false -> sudah login tapi belum pernah bertransaksi di toko ini.
+ */
 export interface Profile {
   id: string;
   email: string | null;
   full_name: string;
   phone: string | null;
   avatar_url: string | null;
+  is_platform_admin: boolean;
+  created_at: string;
+  tenant_id: string;
+  is_member: boolean;
   role: UserRole;
   branch_id: string | null;
-  referral_code: string;
+  referral_code: string | null;
   referred_by: string | null;
   points_balance: number;
   lifetime_points: number;
-  created_at: string;
 }
 
 export interface Booking {

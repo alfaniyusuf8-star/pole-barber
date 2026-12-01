@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Check, House, MapPin } from "lucide-react";
 import { getSessionProfile } from "@/lib/auth";
+import { currentTenantId } from "@/lib/tenant";
 import { createClient } from "@/lib/supabase/server";
 import {
   getBranches,
@@ -24,8 +25,13 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 
 export async function LiveStatusSection() {
-  const [branches, capsters, queue] = await Promise.all([getBranches(), getCapsters(), getQueueCounts()]);
-  return <LiveStatusBoard branches={branches} capsters={capsters} queue={queue} />;
+  const [branches, capsters, queue, tenantId] = await Promise.all([
+    getBranches(),
+    getCapsters(),
+    getQueueCounts(),
+    currentTenantId(),
+  ]);
+  return <LiveStatusBoard branches={branches} capsters={capsters} queue={queue} tenantId={tenantId} />;
 }
 
 export async function BookingSection({
@@ -38,19 +44,20 @@ export async function BookingSection({
   surface: "light" | "dark";
 }) {
   const sp = await searchParams;
-  const [branches, catalog, capsters, queue, profile] = await Promise.all([
+  const [branches, catalog, capsters, queue, profile, tenantId] = await Promise.all([
     getBranches(),
     getCatalog(),
     getCapsters(),
     getQueueCounts(),
     getSessionProfile(),
+    currentTenantId(),
   ]);
 
   let discountPercent = 0;
   let tierName: string | null = null;
   if (profile) {
     const supabase = await createClient();
-    const { data } = await supabase.rpc("get_my_loyalty");
+    const { data } = await supabase.rpc("get_my_loyalty", { p_tenant_id: profile.tenant_id });
     const loyalty = data as Loyalty | null;
     discountPercent = loyalty?.tier?.discount_percent ?? 0;
     tierName = loyalty?.tier?.tier_name ?? null;
@@ -78,6 +85,7 @@ export async function BookingSection({
       serverNow={new Date().toISOString()}
       basePath={basePath}
       surface={surface}
+      tenantId={tenantId}
     />
   );
 }

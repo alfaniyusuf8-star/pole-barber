@@ -39,7 +39,7 @@ async function Overview({ searchParams }: { searchParams: SearchParams }) {
       .lt("scheduled_at", end.toISOString())
       .order("scheduled_at"),
     admin.from("capsters").select("*").in("branch_id", branchIds).eq("is_active", true).order("sort_order"),
-    admin.rpc("get_branch_queue_count", { p_branch_id: null }),
+    admin.rpc("get_branch_queue_count", { p_tenant_id: scope.tenantId }),
     admin
       .from("memberships")
       .select("id", { count: "exact", head: true })
@@ -73,6 +73,7 @@ async function Overview({ searchParams }: { searchParams: SearchParams }) {
         <RealtimeRefresher
           tables={["bookings", "capsters", "memberships", "home_service_requests"]}
           channel="admin-overview"
+          tenantId={scope.tenantId}
         />
       </AdminHeader>
       <AdminFlash sp={sp} />
@@ -98,6 +99,7 @@ async function Overview({ searchParams }: { searchParams: SearchParams }) {
           branches={scope.scopeBranches}
           capsters={(capstersRes.data ?? []) as Capster[]}
           queue={queue}
+          tenantId={scope.tenantId}
         />
       </section>
 

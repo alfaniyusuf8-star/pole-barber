@@ -74,7 +74,7 @@ async function BookingsView({ searchParams }: { searchParams: SearchParams }) {
   return (
     <div>
       <AdminHeader eyebrow="Operasional" title="Booking & antrian">
-        <RealtimeRefresher tables={["bookings"]} channel="admin-bookings" />
+        <RealtimeRefresher tables={["bookings"]} channel="admin-bookings" tenantId={scope.tenantId} />
       </AdminHeader>
       <AdminFlash sp={sp} />
       <BranchScopeTabs

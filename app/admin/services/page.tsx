@@ -26,8 +26,8 @@ async function ServicesView({ searchParams }: { searchParams: SearchParams }) {
   const scope = await getAdminScope(sp);
   const { admin, branches, isSuper, scopeBranchId } = scope;
   const [servicesRes, pricesRes] = await Promise.all([
-    admin.from("services").select("*").order("sort_order"),
-    admin.from("branch_service_prices").select("*"),
+    admin.from("services").select("*").eq("tenant_id", scope.tenantId).order("sort_order"),
+    admin.from("branch_service_prices").select("*").eq("tenant_id", scope.tenantId),
   ]);
   const services = ((servicesRes.data ?? []) as Service[]).filter(
     (s) => s.branch_id === null || branches.some((b) => b.id === s.branch_id),

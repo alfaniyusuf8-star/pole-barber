@@ -14,12 +14,14 @@ export function LiveStatusBoard({
   branches,
   capsters: initialCapsters,
   queue: initialQueue,
+  tenantId,
 }: {
   branches: Branch[];
   capsters: Capster[];
   queue: QueueCount[];
+  tenantId: string;
 }) {
-  const { capsters, queue, live } = useLiveBoard(initialCapsters, initialQueue, "live-board");
+  const { capsters, queue, live } = useLiveBoard(initialCapsters, initialQueue, "live-board", tenantId);
   const free = capsters.filter((c) => c.status === "available").length;
   const busy = capsters.filter((c) => c.status === "busy").length;
   const inQueue = Object.values(queue).reduce((n, q) => n + (q.waiting ?? 0) + (q.in_service ?? 0), 0);

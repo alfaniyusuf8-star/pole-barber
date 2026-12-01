@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { requestOrigin } from "@/lib/origin";
 import { roleHome, safeNext } from "@/lib/safe-redirect";
+import { currentTenantId } from "@/lib/tenant";
 import type { UserRole } from "@/lib/types";
 
 export type AuthState = { error?: string; success?: string; fields?: Record<string, string> } | null;
@@ -15,12 +16,14 @@ const loginSchema = z.object({
   next: z.string().optional(),
 });
 
+const ALREADY_REGISTERED =
+  "Email sudah terdaftar (bisa dari barbershop lain di platform ini). Silakan masuk dengan password yang sama.";
+
 function mapAuthError(message: string): string {
   const m = message.toLowerCase();
   if (m.includes("invalid login credentials")) return "Email atau password salah.";
   if (m.includes("email not confirmed")) return "Email belum dikonfirmasi. Cek inbox kamu.";
-  if (m.includes("already registered") || m.includes("already been registered"))
-    return "Email sudah terdaftar. Silakan masuk.";
+  if (m.includes("already registered") || m.includes("already been registered")) return ALREADY_REGISTERED;
   if (m.includes("password should be")) return "Password minimal 8 karakter.";
   if (m.includes("rate limit")) return "Terlalu banyak percobaan. Coba lagi sebentar.";
   return message;
@@ -39,6 +42,7 @@ export async function signInAction(_prev: AuthState, formData: FormData): Promis
     };
   }
 
+  const tenantId = await currentTenantId();
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
@@ -48,8 +52,10 @@ export async function signInAction(_prev: AuthState, formData: FormData): Promis
     return { error: mapAuthError(error?.message ?? "Gagal masuk."), fields: { email: parsed.data.email } };
   }
 
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
-  const role = (profile?.role ?? "customer") as UserRole;
+  // Satu akun untuk semua toko: login pertama kali di toko ini -> otomatis jadi customer-nya.
+  // Role yang sudah ada (admin/capster) tidak diubah.
+  const { data: member } = await supabase.rpc("join_tenant", { p_tenant_id: tenantId });
+  const role = ((member as { role?: UserRole } | null)?.role ?? "customer") as UserRole;
   redirect(safeNext(parsed.data.next, roleHome(role)));
 }
 
@@ -85,9 +91,13 @@ export async function signUpAction(_prev: AuthState, formData: FormData): Promis
     return { error: parsed.error.issues[0]?.message ?? "Data tidak valid.", fields };
   }
 
+  const tenantId = await currentTenantId();
   const supabase = await createClient();
   if (parsed.data.referral_code) {
-    const { data: valid } = await supabase.rpc("check_referral_code", { p_code: parsed.data.referral_code });
+    const { data: valid } = await supabase.rpc("check_referral_code", {
+      p_tenant_id: tenantId,
+      p_code: parsed.data.referral_code,
+    });
     if (!valid) return { error: "Kode referral tidak ditemukan. Kosongkan jika tidak punya.", fields };
   }
 
@@ -101,6 +111,8 @@ export async function signUpAction(_prev: AuthState, formData: FormData): Promis
         full_name: parsed.data.full_name,
         phone: parsed.data.phone,
         referral_code: parsed.data.referral_code ?? null,
+        // trigger handle_new_user -> otomatis jadi customer toko ini
+        tenant_id: tenantId,
       },
       emailRedirectTo: `${origin}/auth/confirm${next ? `?next=${encodeURIComponent(next)}` : ""}`,
     },
@@ -109,7 +121,7 @@ export async function signUpAction(_prev: AuthState, formData: FormData): Promis
 
   // Supabase mengembalikan user tanpa identities bila email sudah terdaftar (anti-enumerasi).
   if (data.user && data.user.identities && data.user.identities.length === 0) {
-    return { error: "Email sudah terdaftar. Silakan masuk.", fields };
+    return { error: ALREADY_REGISTERED, fields };
   }
 
   if (data.session) {

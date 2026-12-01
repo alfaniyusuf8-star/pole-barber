@@ -2,6 +2,7 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { roleHome, safeNext } from "@/lib/safe-redirect";
+import { currentTenantId } from "@/lib/tenant";
 import type { UserRole } from "@/lib/types";
 
 // Konfirmasi email / magic link. Mendukung template "token_hash" (disarankan
@@ -30,8 +31,8 @@ export async function GET(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   let role: UserRole = "customer";
   if (data?.claims?.sub) {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", data.claims.sub).maybeSingle();
-    role = (profile?.role as UserRole) ?? "customer";
+    const { data: member } = await supabase.rpc("join_tenant", { p_tenant_id: await currentTenantId() });
+    role = ((member as { role?: UserRole } | null)?.role as UserRole) ?? "customer";
   }
   return NextResponse.redirect(new URL(next || roleHome(role), url.origin));
 }

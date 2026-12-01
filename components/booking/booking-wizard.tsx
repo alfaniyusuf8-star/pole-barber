@@ -47,6 +47,7 @@ export interface BookingWizardProps {
   serverNow: string;
   basePath: string;
   surface: "light" | "dark";
+  tenantId: string;
 }
 
 export function BookingWizard(props: BookingWizardProps) {
@@ -55,6 +56,7 @@ export function BookingWizard(props: BookingWizardProps) {
     props.capsters,
     props.queue,
     `wizard-${basePath.replace(/[^a-z0-9]/gi, "") || "home"}`,
+    props.tenantId,
   );
 
   // ---- state awal dari URL (redirect-aware setelah login) ----

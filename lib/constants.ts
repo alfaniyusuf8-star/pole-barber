@@ -1,14 +1,9 @@
 import type { BookingStatus, CapsterStatus, HomeServiceStatus, MembershipStatus } from "@/lib/types";
 
-export const BRAND = {
-  name: "POLE BARBER CO.",
-  short: "POLE",
-  tagline: "Potong tegas. Antri jelas.",
-  paymentInstructions: [
-    "Transfer ke BCA 123 456 7890 a.n. PT Pole Barber Indonesia",
-    "atau scan QRIS / bayar tunai di kasir cabang mana saja",
-    "Tulis nama + nomor HP di catatan transfer, lalu isi referensi di form",
-  ],
+/** Merek platform SaaS (situs domain utama). Merek toko diambil dari tabel tenants. */
+export const PLATFORM = {
+  name: process.env.NEXT_PUBLIC_PLATFORM_NAME || "Barbershop Platform",
+  tagline: "Website booking, antrian live, dan membership untuk barbershop multi-cabang.",
 } as const;
 
 export type Tone = "green" | "red" | "blue" | "amber" | "zinc" | "white";

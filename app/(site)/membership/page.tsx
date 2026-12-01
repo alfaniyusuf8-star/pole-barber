@@ -4,7 +4,8 @@ import { getSessionProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getBranches, getTiers } from "@/lib/data/public";
 import { requestOrigin } from "@/lib/origin";
-import { BRAND, PAYMENT_METHODS } from "@/lib/constants";
+import { PAYMENT_METHODS } from "@/lib/constants";
+import { getCurrentTenant } from "@/lib/tenant";
 import { rupiah } from "@/lib/format";
 import { formatDateShort } from "@/lib/time";
 import type { Loyalty, Membership } from "@/lib/types";
@@ -56,11 +57,13 @@ async function MyMembership() {
     );
   }
   const supabase = await createClient();
+  const tenant = await getCurrentTenant();
   const [{ data: loyalty }, { data: memberships }, tiers, branches, origin] = await Promise.all([
-    supabase.rpc("get_my_loyalty"),
+    supabase.rpc("get_my_loyalty", { p_tenant_id: tenant.id }),
     supabase
       .from("memberships")
       .select("*, tier:membership_tiers(name, code), branch:branches(name)")
+      .eq("tenant_id", tenant.id)
       .eq("profile_id", profile.id)
       .order("created_at", { ascending: false })
       .limit(10),
@@ -95,14 +98,14 @@ async function MyMembership() {
                 {pending.branch.name}. Tier aktif otomatis begitu pembayaran dikonfirmasi.
               </FormAlert>
               <ul className="space-y-1 text-sm text-zinc-400">
-                {BRAND.paymentInstructions.map((line) => (
+                {tenant.payment_instructions.map((line) => (
                   <li key={line}>• {line}</li>
                 ))}
               </ul>
               <p className="text-xs text-zinc-500">Ingin ganti tier? Batalkan permintaan di kolom riwayat.</p>
             </div>
           ) : (
-            <MembershipForm tiers={tiers} branches={branches} />
+            <MembershipForm tiers={tiers} branches={branches} paymentInstructions={tenant.payment_instructions} />
           )}
         </Card>
         <Card>

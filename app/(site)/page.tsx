@@ -10,10 +10,18 @@ import {
   MembershipSection,
   StatusSkeleton,
 } from "@/components/landing/sections";
+import { getBranches } from "@/lib/data/public";
+import { getCurrentTenant } from "@/lib/tenant";
 import { ButtonLink } from "@/components/ui/button";
 import { Display, Eyebrow, PoleStripe, Skeleton } from "@/components/ui/misc";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+async function HeroEyebrow() {
+  const [tenant, branches] = await Promise.all([getCurrentTenant(), getBranches()]);
+  const cities = Array.from(new Set(branches.map((b) => b.city.split(",")[0]!.trim()).filter(Boolean)));
+  return <>{[tenant.name, ...cities.slice(0, 4)].join(" · ")}</>;
+}
 
 export default function HomePage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -23,7 +31,11 @@ export default function HomePage({ searchParams }: { searchParams: SearchParams 
         <div className="grid-noise absolute inset-0" aria-hidden />
         <div className="relative mx-auto grid max-w-7xl gap-10 px-4 pb-16 pt-14 sm:px-6 lg:grid-cols-[1fr_auto] lg:pb-24 lg:pt-20">
           <div>
-            <Eyebrow className="text-pole-red-hi">Barbershop multi-cabang · Jakarta · Bandung · Bali</Eyebrow>
+            <Eyebrow className="text-pole-red-hi">
+              <Suspense fallback="Barbershop">
+                <HeroEyebrow />
+              </Suspense>
+            </Eyebrow>
             <Display as="h1" className="mt-5 text-[clamp(4.5rem,13vw,11.5rem)] text-white">
               Potong
               <br />

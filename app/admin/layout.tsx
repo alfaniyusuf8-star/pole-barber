@@ -1,15 +1,17 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { LogOut } from "lucide-react";
 import { getSessionProfile } from "@/lib/auth";
+import { tenantMetadata } from "@/lib/tenant-metadata";
 import { signOutAction } from "@/app/actions/auth";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { Logo } from "@/components/site/logo";
 import { buttonClass } from "@/components/ui/button";
 import { PoleStripe } from "@/components/ui/misc";
 
-export const metadata: Metadata = { title: { default: "Admin", template: "%s · Admin" } };
+export async function generateMetadata() {
+  return tenantMetadata("Admin");
+}
 
 async function AdminIdentity() {
   const profile = await getSessionProfile();
@@ -18,7 +20,7 @@ async function AdminIdentity() {
     <div className="hidden text-right sm:block">
       <p className="text-sm font-semibold text-white">{profile.full_name}</p>
       <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-        {profile.role === "admin" ? (profile.branch_id ? "Admin cabang" : "Super admin") : profile.role}
+        {profile.role === "admin" ? (profile.branch_id ? "Admin cabang" : "Owner") : profile.role}
       </p>
     </div>
   );

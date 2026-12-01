@@ -1,9 +1,12 @@
 import type { NextRequest } from "next/server";
-import { updateSession } from "@/lib/supabase/proxy";
+import { handleRequest } from "@/lib/supabase/proxy";
 
 // Next.js 16: "middleware" diganti "proxy" (runtime Node.js).
+// 1) Tentukan toko dari host (subdomain) -> header x-pb-tenant-*.
+// 2) Host platform (domain utama) -> rewrite ke /platform/*.
+// 3) Refresh sesi Supabase + proteksi rute yang butuh login.
 export async function proxy(request: NextRequest) {
-  return updateSession(request);
+  return handleRequest(request);
 }
 
 export const config = {

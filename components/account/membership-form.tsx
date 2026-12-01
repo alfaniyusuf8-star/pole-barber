@@ -5,11 +5,19 @@ import { requestMembershipAction, type FormState } from "@/app/actions/customer"
 import { Field, Input, Select } from "@/components/ui/field";
 import { FormAlert } from "@/components/ui/misc";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { BRAND, PAYMENT_METHODS, TIER_ACCENT } from "@/lib/constants";
+import { PAYMENT_METHODS, TIER_ACCENT } from "@/lib/constants";
 import { cn, rupiah } from "@/lib/format";
 import type { Branch, MembershipTier } from "@/lib/types";
 
-export function MembershipForm({ tiers, branches }: { tiers: MembershipTier[]; branches: Branch[] }) {
+export function MembershipForm({
+  tiers,
+  branches,
+  paymentInstructions,
+}: {
+  tiers: MembershipTier[];
+  branches: Branch[];
+  paymentInstructions: string[];
+}) {
   const [state, action] = useActionState<FormState, FormData>(requestMembershipAction, null);
   const paid = tiers.filter((t) => t.price > 0);
   const [tierId, setTierId] = useState(paid.find((t) => t.code === "gold")?.id ?? paid[0]?.id ?? "");
@@ -20,7 +28,7 @@ export function MembershipForm({ tiers, branches }: { tiers: MembershipTier[]; b
       <div className="space-y-4">
         <FormAlert tone="success">{state.success}</FormAlert>
         <ul className="space-y-1 text-sm text-zinc-400">
-          {BRAND.paymentInstructions.map((line) => (
+          {paymentInstructions.map((line) => (
             <li key={line}>• {line}</li>
           ))}
         </ul>
@@ -91,7 +99,7 @@ export function MembershipForm({ tiers, branches }: { tiers: MembershipTier[]; b
       <div className="rounded-2xl border border-line bg-ink-3 p-4 text-sm text-zinc-400">
         <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.2em] text-zinc-500">Cara bayar (manual)</p>
         <ul className="space-y-1">
-          {BRAND.paymentInstructions.map((line) => (
+          {paymentInstructions.map((line) => (
             <li key={line}>• {line}</li>
           ))}
         </ul>

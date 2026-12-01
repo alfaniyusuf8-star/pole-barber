@@ -46,7 +46,13 @@ async function LookbookAdmin({ searchParams }: { searchParams: SearchParams }) {
       />
       <Card className="mb-8 border-dashed">
         <p className="mb-4 font-display text-3xl uppercase leading-none text-white">Tambah foto</p>
-        <LookbookForm branches={scope.branches} capsters={capsters} back={back} defaultBranch={scope.selected?.id} />
+        <LookbookForm
+          branches={scope.branches}
+          capsters={capsters}
+          back={back}
+          defaultBranch={scope.selected?.id}
+          tenantId={scope.tenantId}
+        />
       </Card>
       <div className="grid gap-4 md:grid-cols-2">
         {items.map((item) => (
@@ -75,7 +81,13 @@ async function LookbookAdmin({ searchParams }: { searchParams: SearchParams }) {
               </div>
             </summary>
             <div className="space-y-4 border-t border-line p-4">
-              <LookbookForm item={item} branches={scope.branches} capsters={capsters} back={back} />
+              <LookbookForm
+                item={item}
+                branches={scope.branches}
+                capsters={capsters}
+                back={back}
+                tenantId={scope.tenantId}
+              />
               <form action={deleteLookbookItem}>
                 <BackInput value={back} />
                 <input type="hidden" name="id" value={item.id} />
@@ -97,12 +109,14 @@ function LookbookForm({
   capsters,
   back,
   defaultBranch,
+  tenantId,
 }: {
   item?: LookbookItem;
   branches: Branch[];
   capsters: Pick<Capster, "id" | "name" | "branch_id">[];
   back: string;
   defaultBranch?: string;
+  tenantId: string;
 }) {
   const key = item?.id ?? "new";
   return (
@@ -140,7 +154,7 @@ function LookbookForm({
         </Select>
       </Field>
       <div className="sm:col-span-2">
-        <ImageUploadField name="image_url" defaultValue={item?.image_url} folder="lookbook" />
+        <ImageUploadField name="image_url" defaultValue={item?.image_url} folder={`${tenantId}/lookbook`} />
       </div>
       <Field label="Deskripsi" htmlFor={`ld-${key}`} className="sm:col-span-2">
         <Textarea id={`ld-${key}`} name="description" defaultValue={item?.description} className="min-h-16" />

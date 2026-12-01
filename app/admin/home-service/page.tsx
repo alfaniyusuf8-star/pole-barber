@@ -57,7 +57,7 @@ async function HomeServiceView({ searchParams }: { searchParams: SearchParams })
   return (
     <div>
       <AdminHeader eyebrow="Layanan ke rumah" title="Home service">
-        <RealtimeRefresher tables={["home_service_requests"]} channel="admin-hs" />
+        <RealtimeRefresher tables={["home_service_requests"]} channel="admin-hs" tenantId={scope.tenantId} />
       </AdminHeader>
       <AdminFlash sp={sp} />
       <BranchScopeTabs

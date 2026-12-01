@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
-import { BRAND } from "@/lib/constants";
+import { PLATFORM } from "@/lib/constants";
 import "./globals.css";
 
 // Font di-host sendiri (next/font/local) -> tidak bergantung Google Fonts saat build.
@@ -29,14 +29,11 @@ const jetbrains = localFont({
   display: "swap",
 });
 
+// Judul per toko diatur di layout segmen toko ((site), (auth), admin, capster).
 export const metadata: Metadata = {
-  title: {
-    default: `${BRAND.name} — Booking barbershop multi-cabang`,
-    template: `%s · ${BRAND.name}`,
-  },
-  description:
-    "Booking potong rambut online di semua cabang, lihat status capster & antrian live, lookbook, membership, dan home service.",
-  applicationName: BRAND.name,
+  title: { default: PLATFORM.name, template: `%s · ${PLATFORM.name}` },
+  description: PLATFORM.tagline,
+  applicationName: PLATFORM.name,
 };
 
 export const viewport: Viewport = {

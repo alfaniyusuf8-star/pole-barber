@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
+import { tenantMetadata } from "@/lib/tenant-metadata";
 import { Logo } from "@/components/site/logo";
 import { PoleStripe } from "@/components/ui/misc";
+
+export async function generateMetadata() {
+  return tenantMetadata();
+}
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (

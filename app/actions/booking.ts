@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { currentTenantId } from "@/lib/tenant";
 
 export type BookingActionState = {
   error?: string;
@@ -34,6 +35,13 @@ export async function createBookingAction(_prev: BookingActionState, formData: F
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getClaims();
   if (!auth?.claims?.sub) return { error: "Sesi kamu habis. Masuk lagi untuk konfirmasi.", needLogin: true };
+  const { data: branch } = await supabase
+    .from("branches")
+    .select("id")
+    .eq("id", parsed.data.branch_id)
+    .eq("tenant_id", await currentTenantId())
+    .maybeSingle();
+  if (!branch) return { error: "Cabang tidak ditemukan di barbershop ini." };
 
   const { data, error } = await supabase.rpc("create_booking", {
     p_branch_id: parsed.data.branch_id,

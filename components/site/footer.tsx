@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { MapPin, Phone } from "lucide-react";
 import { getBranches } from "@/lib/data/public";
-import { BRAND } from "@/lib/constants";
+import { getCurrentTenant } from "@/lib/tenant";
 import { tzLabel } from "@/lib/time";
 import { Logo } from "@/components/site/logo";
 import { PoleStripe, Skeleton } from "@/components/ui/misc";
@@ -34,6 +34,21 @@ async function FooterBranches() {
   );
 }
 
+async function FooterTagline() {
+  const tenant = await getCurrentTenant();
+  return (
+    <p className="mt-4 max-w-xs text-sm text-zinc-400">
+      {tenant.tagline ? `${tenant.tagline} ` : ""}Booking online, antrian live, dan capster yang bisa kamu pilih
+      sendiri.
+    </p>
+  );
+}
+
+async function FooterCopyright() {
+  const tenant = await getCurrentTenant();
+  return <>© {tenant.name}</>;
+}
+
 export function SiteFooter() {
   return (
     <footer className="mt-auto bg-ink">
@@ -41,9 +56,9 @@ export function SiteFooter() {
       <div className="mx-auto grid max-w-7xl gap-12 px-4 py-14 sm:px-6 lg:grid-cols-[1fr_2fr]">
         <div>
           <Logo />
-          <p className="mt-4 max-w-xs text-sm text-zinc-400">
-            {BRAND.tagline} Booking online, antrian live, dan capster yang bisa kamu pilih sendiri.
-          </p>
+          <Suspense fallback={<Skeleton className="mt-4 h-10 max-w-xs" />}>
+            <FooterTagline />
+          </Suspense>
           <nav className="mt-6 flex flex-wrap gap-x-5 gap-y-2 font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">
             <Link href="/lookbook" className="hover:text-white">
               Lookbook
@@ -75,7 +90,9 @@ export function SiteFooter() {
         </Suspense>
       </div>
       <div className="border-t border-white/10 py-5 text-center font-mono text-[11px] uppercase tracking-[0.2em] text-zinc-600">
-        © {BRAND.name}
+        <Suspense fallback={null}>
+          <FooterCopyright />
+        </Suspense>
       </div>
     </footer>
   );

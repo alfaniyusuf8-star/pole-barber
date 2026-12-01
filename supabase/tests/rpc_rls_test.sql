@@ -41,15 +41,13 @@ values
   ('00000000-0000-0000-0000-000000000000', 'aaaaaaaa-0000-4000-8000-000000000004', 'authenticated', 'authenticated',
    'gilang@test.local', '{"full_name":"Gilang Login"}', now(), now()),
   ('00000000-0000-0000-0000-000000000000', 'aaaaaaaa-0000-4000-8000-000000000011', 'authenticated', 'authenticated',
-   'cust1@test.local', '{"full_name":"Customer Satu","phone":"0812-1111-2222"}', now(), now());
+   'cust1@test.local', '{"full_name":"Customer Satu","phone":"0812-1111-2222","tenant_id":"0a000000-0000-4000-8000-000000000001"}', now(), now());
 
-update public.profiles set role = 'admin', branch_id = null where id = 'aaaaaaaa-0000-4000-8000-000000000001';
-update public.profiles set role = 'admin', branch_id = '11111111-1111-4111-8111-000000000001'
-  where id = 'aaaaaaaa-0000-4000-8000-000000000002';
-update public.profiles set role = 'capster', branch_id = '11111111-1111-4111-8111-000000000001'
-  where id = 'aaaaaaaa-0000-4000-8000-000000000003';
-update public.profiles set role = 'capster', branch_id = '11111111-1111-4111-8111-000000000002'
-  where id = 'aaaaaaaa-0000-4000-8000-000000000004';
+insert into public.tenant_members (tenant_id, profile_id, role, branch_id, referral_code) values
+  ('0a000000-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001', 'admin', null, 'OWNERP1'),
+  ('0a000000-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002', 'admin', '11111111-1111-4111-8111-000000000001', 'ADMKMG1'),
+  ('0a000000-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000003', 'capster', '11111111-1111-4111-8111-000000000001', 'RAKA001'),
+  ('0a000000-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000004', 'capster', '11111111-1111-4111-8111-000000000002', 'GILANG1');
 update public.capsters set profile_id = 'aaaaaaaa-0000-4000-8000-000000000003'
   where id = '33333333-3333-4333-8333-000000000001';
 update public.capsters set profile_id = 'aaaaaaaa-0000-4000-8000-000000000004'
@@ -59,25 +57,30 @@ update public.capsters set profile_id = 'aaaaaaaa-0000-4000-8000-000000000004'
 insert into auth.users (instance_id, id, aud, role, email, raw_user_meta_data, created_at, updated_at)
 select '00000000-0000-0000-0000-000000000000', 'aaaaaaaa-0000-4000-8000-000000000012', 'authenticated', 'authenticated',
   'cust2@test.local',
-  json_build_object('full_name', 'Customer Dua', 'phone', '+62 813 3333 4444',
+  json_build_object('full_name', 'Customer Dua', 'phone', '+62 813 3333 4444', 'tenant_id', '0a000000-0000-4000-8000-000000000001',
                     'referral_code', lower(referral_code))::jsonb, now(), now()
-from public.profiles where id = 'aaaaaaaa-0000-4000-8000-000000000011';
+from public.tenant_members where profile_id = 'aaaaaaaa-0000-4000-8000-000000000011';
 insert into auth.users (instance_id, id, aud, role, email, raw_user_meta_data, created_at, updated_at)
 values ('00000000-0000-0000-0000-000000000000', 'aaaaaaaa-0000-4000-8000-000000000013', 'authenticated', 'authenticated',
-  'cust3@test.local', '{"full_name":"Customer Tiga"}', now(), now());
+  'cust3@test.local', '{"full_name":"Customer Tiga","tenant_id":"0a000000-0000-4000-8000-000000000001"}', now(), now());
 
 select pg_temp.ok((select count(*) from public.profiles where email like '%@test.local') = 7, 'trigger membuat 7 profil');
-select pg_temp.ok((select referred_by from public.profiles where id = 'aaaaaaaa-0000-4000-8000-000000000012')
-  = 'aaaaaaaa-0000-4000-8000-000000000011', 'referral code (case-insensitive) tercatat');
-select pg_temp.ok((select length(referral_code) = 7 from public.profiles where id = 'aaaaaaaa-0000-4000-8000-000000000013'),
-  'referral code 7 karakter');
+select pg_temp.ok((select count(*) from public.tenant_members where tenant_id = '0a000000-0000-4000-8000-000000000001'
+  and profile_id in ('aaaaaaaa-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000012',
+                     'aaaaaaaa-0000-4000-8000-000000000013') and role = 'customer') = 3,
+  'daftar dari situs toko -> otomatis jadi customer toko tsb');
+select pg_temp.ok((select referred_by from public.tenant_members where tenant_id = '0a000000-0000-4000-8000-000000000001'
+  and profile_id = 'aaaaaaaa-0000-4000-8000-000000000012') = 'aaaaaaaa-0000-4000-8000-000000000011',
+  'referral code (case-insensitive) tercatat per toko');
+select pg_temp.ok((select length(referral_code) = 7 from public.tenant_members
+  where profile_id = 'aaaaaaaa-0000-4000-8000-000000000013'), 'referral code 7 karakter');
 
 -- ---------------------------------------------------------------------
 -- ANON
 -- ---------------------------------------------------------------------
 set local role anon;
-select pg_temp.ok((select count(*) from public.branches) = 3, 'anon bisa baca cabang');
-select pg_temp.ok((select count(*) from public.capsters) = 9, 'anon bisa baca capster (status board)');
+select pg_temp.ok((select count(*) from public.branches where tenant_id = '0a000000-0000-4000-8000-000000000001') = 3, 'anon bisa baca cabang');
+select pg_temp.ok((select count(*) from public.capsters where tenant_id = '0a000000-0000-4000-8000-000000000001') = 9, 'anon bisa baca capster (status board)');
 select pg_temp.ok((select count(*) from public.branch_service_catalog where branch_id = '11111111-1111-4111-8111-000000000001') = 8,
   'anon bisa baca katalog harga per cabang');
 select pg_temp.ok((select price from public.branch_service_catalog
@@ -88,7 +91,8 @@ select pg_temp.ok((select price from public.branch_service_catalog
   'harga Classic Cut di Seminyak = base price 60.000');
 select pg_temp.ok(not exists (select 1 from public.branch_service_catalog
   where branch_id = '11111111-1111-4111-8111-000000000003' and slug = 'kids-cut'), 'Kids Cut dinonaktifkan di Seminyak');
-select pg_temp.ok((select count(*) from public.get_branch_queue_count()) = 3, 'anon: get_branch_queue_count semua cabang');
+select pg_temp.ok((select count(*) from public.get_branch_queue_count('0a000000-0000-4000-8000-000000000001')) = 3, 'anon: get_branch_queue_count semua cabang toko');
+select pg_temp.ok((select count(*) from public.get_branch_queue_count()) = 0, 'get_branch_queue_count tanpa toko/cabang tidak membuka semua toko');
 select pg_temp.ok((select count(*) from public.get_branch_day_bookings('11111111-1111-4111-8111-000000000001', current_date)) >= 0,
   'anon: get_branch_day_bookings bisa dipanggil');
 do $$ begin
@@ -188,18 +192,25 @@ select pg_temp.ok((select count(*) from public.get_branch_day_bookings('11111111
   ((now() at time zone 'Asia/Jakarta')::date + 1))) = 2, 'get_branch_day_bookings mengembalikan slot terisi');
 
 do $$ begin
-  update public.profiles set role = 'admin' where id = auth.uid();
+  update public.tenant_members set role = 'admin' where profile_id = auth.uid();
   raise exception 'NO_ERROR';
 exception when others then
   if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: customer bisa ubah role'; end if;
   raise notice 'ok - customer tidak bisa ubah role (%)', sqlerrm;
 end $$;
 do $$ begin
-  update public.profiles set branch_id = '11111111-1111-4111-8111-000000000001' where id = auth.uid();
+  update public.tenant_members set points_balance = 99999 where profile_id = auth.uid();
   raise exception 'NO_ERROR';
 exception when others then
-  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: customer bisa ubah branch_id'; end if;
-  raise notice 'ok - customer tidak bisa ubah branch_id';
+  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: customer bisa ubah poin'; end if;
+  raise notice 'ok - customer tidak bisa ubah poin sendiri';
+end $$;
+do $$ begin
+  update public.profiles set is_platform_admin = true where id = auth.uid();
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: customer bisa jadi admin platform'; end if;
+  raise notice 'ok - customer tidak bisa jadi admin platform';
 end $$;
 do $$ begin
   update public.bookings set price = 1 where customer_id = auth.uid();
@@ -211,13 +222,13 @@ end $$;
 update public.profiles set full_name = 'Customer Satu Baru' where id = auth.uid();
 select pg_temp.ok((select full_name from public.profiles where id = auth.uid()) = 'Customer Satu Baru', 'customer bisa ubah nama');
 do $$ begin
-  perform * from public.effective_tier(auth.uid());
+  perform * from public.effective_tier('0a000000-0000-4000-8000-000000000001', auth.uid());
   raise exception 'NO_ERROR';
 exception when others then
   if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: effective_tier terbuka'; end if;
   raise notice 'ok - fungsi internal effective_tier tertutup';
 end $$;
-select pg_temp.ok((public.get_my_loyalty() -> 'tier' ->> 'tier_code') = 'bronze', 'get_my_loyalty: tier awal bronze');
+select pg_temp.ok((public.get_my_loyalty('0a000000-0000-4000-8000-000000000001') -> 'tier' ->> 'tier_code') = 'bronze', 'get_my_loyalty: tier awal bronze');
 reset role;
 
 -- customer 3 tidak bisa melihat booking customer 1; cancel milik orang lain ditolak
@@ -265,7 +276,7 @@ select pg_temp.ok((select source = 'walk_in' and status = 'checked_in' and queue
   and capster_id = '33333333-3333-4333-8333-000000000001' and customer_id = 'aaaaaaaa-0000-4000-8000-000000000011'
   and price = 65000 from public.bookings where id = current_setting('test.w1')::uuid),
   'walk-in masuk antrian #1, tertaut ke akun via nomor HP');
-select pg_temp.ok((select waiting from public.get_branch_queue_count('11111111-1111-4111-8111-000000000001')) = 1,
+select pg_temp.ok((select waiting from public.get_branch_queue_count(null, '11111111-1111-4111-8111-000000000001')) = 1,
   'antrian live: 1 menunggu');
 select pg_temp.ok((select waiting from public.branch_queue_live where branch_id = '11111111-1111-4111-8111-000000000001') = 1,
   'tabel realtime branch_queue_live ikut ter-update');
@@ -295,8 +306,8 @@ select pg_temp.ok((select status from public.capsters where id = '33333333-3333-
   'capster kembali kosong setelah selesai');
 select pg_temp.ok((public.finish_booking(current_setting('test.w1')::uuid) ->> 'already')::boolean, 'Selesai idempoten');
 reset role;
-select pg_temp.ok((select points_balance = 65 and lifetime_points = 65 from public.profiles
-  where id = 'aaaaaaaa-0000-4000-8000-000000000011'), 'saldo poin customer bertambah sekali saja');
+select pg_temp.ok((select points_balance = 65 and lifetime_points = 65 from public.tenant_members
+  where tenant_id = '0a000000-0000-4000-8000-000000000001' and profile_id = 'aaaaaaaa-0000-4000-8000-000000000011'), 'saldo poin customer bertambah sekali saja');
 
 -- ---------------------------------------------------------------------
 -- REFERRAL: cust2 (direferensikan cust1) potong pertama kali
@@ -311,9 +322,11 @@ select public.finish_booking(current_setting('test.w4')::uuid);
 reset role;
 select pg_temp.ok((select customer_name from public.bookings where id = current_setting('test.w3')::uuid) = 'Customer Dua',
   'walk-in tanpa nama memakai nama akun');
-select pg_temp.ok((select points_balance from public.profiles where id = 'aaaaaaaa-0000-4000-8000-000000000012') = 95 + 50 + 45,
+select pg_temp.ok((select points_balance from public.tenant_members where tenant_id = '0a000000-0000-4000-8000-000000000001'
+  and profile_id = 'aaaaaaaa-0000-4000-8000-000000000012') = 95 + 50 + 45,
   'cust2: poin booking + bonus referee 50 (sekali)');
-select pg_temp.ok((select points_balance from public.profiles where id = 'aaaaaaaa-0000-4000-8000-000000000011') = 65 + 100,
+select pg_temp.ok((select points_balance from public.tenant_members where tenant_id = '0a000000-0000-4000-8000-000000000001'
+  and profile_id = 'aaaaaaaa-0000-4000-8000-000000000011') = 65 + 100,
   'cust1: bonus referrer 100 (sekali)');
 
 -- ---------------------------------------------------------------------
@@ -411,7 +424,7 @@ reset role;
 
 select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000013');
 set local role authenticated;
-select pg_temp.ok((public.get_my_loyalty() -> 'tier' ->> 'tier_code') = 'gold', 'tier efektif Gold via membership');
+select pg_temp.ok((public.get_my_loyalty('0a000000-0000-4000-8000-000000000001') -> 'tier' ->> 'tier_code') = 'gold', 'tier efektif Gold via membership');
 select set_config('test.b_gold', (public.create_booking('11111111-1111-4111-8111-000000000001',
   '22222222-2222-4222-8222-000000000001', null, pg_temp.tomorrow_at('Asia/Jakarta', '16:00'))) ->> 'id', true);
 select pg_temp.ok((select discount = 9500 from public.bookings where id = current_setting('test.b_gold')::uuid),
@@ -468,10 +481,192 @@ set local role authenticated;
 select pg_temp.ok((public.mark_no_show(current_setting('test.w2')::uuid) ->> 'status') = 'no_show', 'tandai no-show');
 reset role;
 
-select pg_temp.ok(exists (select 1 from pg_policies where schemaname = 'storage' and policyname = 'media admin insert'),
-  'policy upload storage untuk admin terpasang');
+select pg_temp.ok(exists (select 1 from pg_policies where schemaname = 'storage' and policyname = 'media tenant admin insert'),
+  'policy upload storage per toko terpasang');
 select pg_temp.ok((select count(*) from pg_publication_tables where pubname = 'supabase_realtime') = 5,
   'publication realtime berisi 5 tabel');
+
+-- =====================================================================
+--  ISOLASI ANTAR TOKO: toko kedua "kings" dengan data sendiri
+-- =====================================================================
+insert into public.tenants (id, slug, name, short_name, status)
+values ('0b000000-0000-4000-8000-000000000002', 'kings', 'Kings Barber', 'KINGS', 'active');
+insert into public.branches (tenant_id, id, slug, name, timezone, open_time, close_time, home_service_enabled)
+values ('0b000000-0000-4000-8000-000000000002', 'b2000000-0000-4000-8000-000000000001', 'kemang', 'Kings Kemang',
+        'Asia/Jakarta', '08:00', '22:00', false);
+insert into public.services (tenant_id, id, slug, name, duration_min, base_price)
+values ('0b000000-0000-4000-8000-000000000002', 'b2000000-0000-4000-8000-0000000000a1', 'signature-cut', 'Kings Cut', 30, 50000);
+insert into public.capsters (id, branch_id, slug, name, status)
+values ('b2000000-0000-4000-8000-0000000000c1', 'b2000000-0000-4000-8000-000000000001', 'raka', 'Raka Kings', 'available');
+insert into auth.users (instance_id, id, aud, role, email, raw_user_meta_data, created_at, updated_at)
+values
+  ('00000000-0000-0000-0000-000000000000', 'aaaaaaaa-0000-4000-8000-000000000021', 'authenticated', 'authenticated',
+   'owner.kings@test.local', '{"full_name":"Owner Kings"}', now(), now()),
+  ('00000000-0000-0000-0000-000000000000', 'aaaaaaaa-0000-4000-8000-000000000022', 'authenticated', 'authenticated',
+   'cust.kings@test.local',
+   json_build_object('full_name', 'Pelanggan Kings', 'phone', '0812-1111-2222',
+     'tenant_id', '0b000000-0000-4000-8000-000000000002',
+     -- kode referral milik toko pole TIDAK berlaku di toko kings
+     'referral_code', (select referral_code from public.tenant_members where profile_id = 'aaaaaaaa-0000-4000-8000-000000000011'))::jsonb,
+   now(), now());
+insert into public.tenant_members (tenant_id, profile_id, role, referral_code)
+values ('0b000000-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000021', 'admin', 'OWNERK1');
+
+select pg_temp.ok((select count(*) from public.branch_queue_live where tenant_id = '0b000000-0000-4000-8000-000000000002') = 1,
+  'cabang toko baru otomatis punya baris antrian live (tenant_id terisi otomatis)');
+select pg_temp.ok((select tenant_id from public.capsters where id = 'b2000000-0000-4000-8000-0000000000c1')
+  = '0b000000-0000-4000-8000-000000000002', 'tenant_id capster diisi otomatis dari cabangnya');
+select pg_temp.ok((select referred_by is null from public.tenant_members
+  where tenant_id = '0b000000-0000-4000-8000-000000000002' and profile_id = 'aaaaaaaa-0000-4000-8000-000000000022'),
+  'kode referral toko lain tidak berlaku');
+
+-- Database menolak referensi silang toko (FK komposit), bahkan untuk service role.
+do $$ begin
+  insert into public.bookings (branch_id, capster_id, service_id, source, customer_name, scheduled_at, duration_min, price)
+  values ('b2000000-0000-4000-8000-000000000001', '33333333-3333-4333-8333-000000000001',
+          'b2000000-0000-4000-8000-0000000000a1', 'walk_in', 'X', now(), 30, 1);
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: booking pakai capster toko lain diterima'; end if;
+  raise notice 'ok - FK komposit menolak capster toko lain (%)', sqlerrm;
+end $$;
+do $$ begin
+  insert into public.branch_service_prices (branch_id, service_id, price)
+  values ('b2000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-000000000001', 1);
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: harga layanan toko lain diterima'; end if;
+  raise notice 'ok - FK komposit menolak harga untuk layanan toko lain';
+end $$;
+do $$ begin
+  update public.capsters set branch_id = 'b2000000-0000-4000-8000-000000000001'
+  where id = '33333333-3333-4333-8333-000000000002';
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: capster dipindah ke cabang toko lain'; end if;
+  raise notice 'ok - capster tidak bisa dipindah ke cabang toko lain';
+end $$;
+
+set local role anon;
+select pg_temp.ok((select count(*) from public.branch_service_catalog
+  where branch_id = 'b2000000-0000-4000-8000-000000000001') = 1,
+  'katalog cabang kings hanya berisi layanan kings (layanan global pole tidak bocor)');
+select pg_temp.ok((select count(*) from public.get_branch_queue_count('0b000000-0000-4000-8000-000000000002')) = 1,
+  'antrian live per toko hanya cabang toko itu');
+reset role;
+
+-- Customer pole booking di toko kings: otomatis jadi member kings, poin terpisah.
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000011');
+set local role authenticated;
+do $$ begin
+  perform public.create_booking('b2000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-000000000001',
+    null, pg_temp.tomorrow_at('Asia/Jakarta', '10:00'));
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm not like '%tidak tersedia%' then raise exception 'ASSERT GAGAL: layanan pole di cabang kings (%)', sqlerrm; end if;
+  raise notice 'ok - layanan toko lain tidak bisa dibooking di cabang ini';
+end $$;
+select set_config('test.bk', (public.create_booking('b2000000-0000-4000-8000-000000000001',
+  'b2000000-0000-4000-8000-0000000000a1', null, pg_temp.tomorrow_at('Asia/Jakarta', '10:00'))) ->> 'id', true);
+select pg_temp.ok((select tenant_id = '0b000000-0000-4000-8000-000000000002' and price = 50000 and discount = 0
+  from public.bookings where id = current_setting('test.bk')::uuid),
+  'limit 3 booking aktif dihitung per toko; tier Gold pole tidak memberi diskon di kings');
+select pg_temp.ok((public.get_my_loyalty('0b000000-0000-4000-8000-000000000002') ->> 'points_balance')::int = 0,
+  'saldo poin di toko kings terpisah (0)');
+select pg_temp.ok((public.get_my_loyalty('0a000000-0000-4000-8000-000000000001') ->> 'points_balance')::int > 0,
+  'saldo poin di toko pole tetap');
+select pg_temp.ok((select count(*) from public.tenant_members) = 2, 'customer melihat 2 keanggotaan miliknya sendiri');
+reset role;
+
+-- Owner pole tidak punya akses apa pun ke toko kings (dan sebaliknya).
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000001');
+set local role authenticated;
+select pg_temp.ok(not public.is_tenant_admin('0b000000-0000-4000-8000-000000000002'), 'owner pole bukan admin kings');
+select pg_temp.ok((select count(*) from public.bookings where tenant_id = '0b000000-0000-4000-8000-000000000002') = 0,
+  'owner pole tidak melihat booking kings');
+select pg_temp.ok((select count(*) from public.tenant_members where tenant_id = '0b000000-0000-4000-8000-000000000002') = 0,
+  'owner pole tidak melihat member kings');
+select pg_temp.ok(not exists (select 1 from public.profiles where id = 'aaaaaaaa-0000-4000-8000-000000000022'),
+  'owner pole tidak melihat profil customer yang hanya member kings');
+do $$ begin
+  perform public.set_capster_status('off', 'b2000000-0000-4000-8000-0000000000c1');
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm not like '%Tidak diizinkan%' then raise exception 'ASSERT GAGAL: owner pole ubah capster kings (%)', sqlerrm; end if;
+  raise notice 'ok - owner pole tidak bisa ubah status capster kings';
+end $$;
+do $$ begin
+  perform public.cancel_booking(current_setting('test.bk')::uuid);
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm not like '%Tidak diizinkan%' then raise exception 'ASSERT GAGAL: owner pole batalkan booking kings (%)', sqlerrm; end if;
+  raise notice 'ok - owner pole tidak bisa membatalkan booking kings';
+end $$;
+do $$ begin
+  perform public.add_walk_in('b2000000-0000-4000-8000-0000000000a1', 'Penyusup', null, null,
+    'b2000000-0000-4000-8000-000000000001');
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm not like '%bukan staf%' then raise exception 'ASSERT GAGAL: walk-in di toko lain (%)', sqlerrm; end if;
+  raise notice 'ok - owner pole tidak bisa input walk-in di kings';
+end $$;
+select pg_temp.ok(public.storage_tenant_admin('0a000000-0000-4000-8000-000000000001/capsters/x.jpg'),
+  'owner pole boleh upload ke folder toko pole');
+select pg_temp.ok(not public.storage_tenant_admin('0b000000-0000-4000-8000-000000000002/capsters/x.jpg'),
+  'owner pole tidak boleh upload ke folder toko kings');
+select pg_temp.ok(not public.storage_tenant_admin('capsters/x.jpg'), 'path tanpa folder toko ditolak');
+reset role;
+
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000021'); -- owner kings
+set local role authenticated;
+select pg_temp.ok((select count(*) from public.bookings) = 1, 'owner kings hanya melihat booking kings');
+select pg_temp.ok((select count(*) from public.tenant_members) = 3, 'owner kings melihat 3 member kings saja');
+select pg_temp.ok((select count(*) from public.point_transactions) = 0, 'owner kings tidak melihat riwayat poin toko pole');
+do $$ begin
+  perform public.confirm_membership(current_setting('test.m1')::uuid, false);
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm not like '%Tidak diizinkan%' then raise exception 'ASSERT GAGAL: owner kings konfirmasi membership pole (%)', sqlerrm; end if;
+  raise notice 'ok - owner kings tidak bisa memproses membership pole';
+end $$;
+-- walk-in di kings dengan HP milik customer pole-only -> TIDAK ditautkan
+select set_config('test.wk', (public.add_walk_in('b2000000-0000-4000-8000-0000000000a1', 'Tamu', '0813-3333-4444',
+  null, 'b2000000-0000-4000-8000-000000000001')) ->> 'id', true);
+select pg_temp.ok((select customer_id is null from public.bookings where id = current_setting('test.wk')::uuid),
+  'walk-in tidak ditautkan ke customer toko lain lewat nomor HP');
+reset role;
+
+-- Capster pole tidak bisa check-in booking kings.
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000003');
+set local role authenticated;
+do $$ begin
+  perform public.start_booking(current_setting('test.bk')::uuid);
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm not like '%bukan staf%' then raise exception 'ASSERT GAGAL: capster pole mulai booking kings (%)', sqlerrm; end if;
+  raise notice 'ok - capster pole tidak bisa memulai booking kings';
+end $$;
+reset role;
+
+-- join_tenant: akun lama masuk ke situs toko lain -> jadi customer (bukan admin)
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000002'); -- admin cabang pole
+set local role authenticated;
+select pg_temp.ok((public.join_tenant('0b000000-0000-4000-8000-000000000002') ->> 'role') = 'customer',
+  'join_tenant: admin toko A masuk toko B sebagai customer');
+select pg_temp.ok((public.join_tenant('0a000000-0000-4000-8000-000000000001') ->> 'role') = 'admin',
+  'join_tenant tidak menurunkan role yang sudah ada');
+reset role;
+update public.tenants set status = 'suspended' where id = '0b000000-0000-4000-8000-000000000002';
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000013');
+set local role authenticated;
+do $$ begin
+  perform public.join_tenant('0b000000-0000-4000-8000-000000000002');
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm not like '%tidak aktif%' then raise exception 'ASSERT GAGAL: join toko suspended (%)', sqlerrm; end if;
+  raise notice 'ok - tidak bisa bergabung ke toko yang di-suspend';
+end $$;
+reset role;
 
 \echo '=== SEMUA TES LULUS (rollback) ==='
 rollback;

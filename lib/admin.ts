@@ -10,12 +10,13 @@ export const spStr = (sp: SP, key: string) => (typeof sp[key] === "string" ? (sp
 
 /**
  * Konteks admin: verifikasi role (server), klien service-role, dan cakupan cabang.
- * Super admin bisa memilih ?branch=slug; admin cabang selalu terkunci ke cabangnya.
+ * Owner toko bisa memilih ?branch=slug; admin cabang selalu terkunci ke cabangnya.
+ * Service role melewati RLS -> SETIAP query wajib dibatasi ctx.tenantId / branchIds.
  */
 export async function getAdminScope(sp: SP = {}) {
   const ctx = await requireAdmin();
   const admin = createAdminClient();
-  const { data } = await admin.from("branches").select("*").order("sort_order");
+  const { data } = await admin.from("branches").select("*").eq("tenant_id", ctx.tenantId).order("sort_order");
   const all = (data ?? []) as Branch[];
   const branches = ctx.isSuper ? all : all.filter((b) => b.id === ctx.scopeBranchId);
   const requested = spStr(sp, "branch");

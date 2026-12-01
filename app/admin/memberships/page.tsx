@@ -37,7 +37,7 @@ async function MembershipsView({ searchParams }: { searchParams: SearchParams })
     scope.admin
       .from("memberships")
       .select(
-        "*, tier:membership_tiers(name, code, duration_days), profile:profiles!memberships_profile_id_fkey(full_name, email, phone, lifetime_points)",
+        "*, tier:membership_tiers(name, code, duration_days), profile:profiles!memberships_profile_id_fkey(full_name, email, phone)",
       )
       .in("branch_id", scope.branchIds)
       .eq("status", "pending")
@@ -45,23 +45,40 @@ async function MembershipsView({ searchParams }: { searchParams: SearchParams })
     scope.admin
       .from("memberships")
       .select(
-        "*, tier:membership_tiers(name, code, duration_days), profile:profiles!memberships_profile_id_fkey(full_name, email, phone, lifetime_points)",
+        "*, tier:membership_tiers(name, code, duration_days), profile:profiles!memberships_profile_id_fkey(full_name, email, phone)",
       )
       .in("branch_id", scope.branchIds)
       .neq("status", "pending")
       .order("created_at", { ascending: false })
       .limit(20),
-    scope.admin.from("membership_tiers").select("*").order("sort_order"),
+    scope.admin.from("membership_tiers").select("*").eq("tenant_id", scope.tenantId).order("sort_order"),
   ]);
-  const pending = (pendingRes.data ?? []) as Row[];
-  const recent = (recentRes.data ?? []) as Row[];
+  // Poin seumur hidup per toko ada di tenant_members.
+  const profileIds = Array.from(
+    new Set([...(pendingRes.data ?? []), ...(recentRes.data ?? [])].map((m) => m.profile_id as string)),
+  );
+  const { data: memberRows } = profileIds.length
+    ? await scope.admin
+        .from("tenant_members")
+        .select("profile_id, lifetime_points")
+        .eq("tenant_id", scope.tenantId)
+        .in("profile_id", profileIds)
+    : { data: [] as { profile_id: string; lifetime_points: number }[] };
+  const lifetime = new Map((memberRows ?? []).map((r) => [r.profile_id as string, r.lifetime_points as number]));
+  const withPoints = (rows: unknown[] | null) =>
+    ((rows ?? []) as Row[]).map((m) => ({
+      ...m,
+      profile: m.profile ? { ...m.profile, lifetime_points: lifetime.get(m.profile_id) ?? 0 } : null,
+    }));
+  const pending = withPoints(pendingRes.data);
+  const recent = withPoints(recentRes.data);
   const tiers = (tiersRes.data ?? []) as MembershipTier[];
   const branchName = (id: string) => scope.branches.find((b) => b.id === id)?.name ?? "";
 
   return (
     <div>
       <AdminHeader eyebrow="Konfirmasi manual" title="Membership">
-        <RealtimeRefresher tables={["memberships"]} channel="admin-memberships" />
+        <RealtimeRefresher tables={["memberships"]} channel="admin-memberships" tenantId={scope.tenantId} />
       </AdminHeader>
       <AdminFlash sp={sp} />
       <BranchScopeTabs
@@ -151,7 +168,7 @@ async function MembershipsView({ searchParams }: { searchParams: SearchParams })
         <h2 className="mb-2 font-display text-4xl uppercase text-white">Tier</h2>
         <p className="mb-4 text-sm text-zinc-400">
           Tier naik otomatis saat poin seumur hidup ≥ minimum. Harga 0 = tidak bisa dibeli.{" "}
-          {scope.isSuper ? "" : "(Hanya super admin yang bisa mengubah.)"}
+          {scope.isSuper ? "" : "(Hanya owner toko yang bisa mengubah.)"}
         </p>
         <div className="grid gap-4 lg:grid-cols-2">
           {tiers.map((t) => {

@@ -57,22 +57,25 @@ async function AccountView({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const supabase = await createClient();
   const [loyaltyRes, bookingsRes, hsRes, pointsRes, tiers, origin] = await Promise.all([
-    supabase.rpc("get_my_loyalty"),
+    supabase.rpc("get_my_loyalty", { p_tenant_id: profile.tenant_id }),
     supabase
       .from("bookings")
       .select("*, branch:branches(name, timezone), service:services(name), capster:capsters(name)")
+      .eq("tenant_id", profile.tenant_id)
       .eq("customer_id", profile.id)
       .order("scheduled_at", { ascending: false })
       .limit(30),
     supabase
       .from("home_service_requests")
       .select("*, branch:branches(name, timezone), service:services(name), capster:capsters(name)")
+      .eq("tenant_id", profile.tenant_id)
       .eq("customer_id", profile.id)
       .order("created_at", { ascending: false })
       .limit(10),
     supabase
       .from("point_transactions")
       .select("id, delta, reason, note, created_at")
+      .eq("tenant_id", profile.tenant_id)
       .eq("profile_id", profile.id)
       .order("created_at", { ascending: false })
       .limit(10),

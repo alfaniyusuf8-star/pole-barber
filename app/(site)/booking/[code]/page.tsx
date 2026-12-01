@@ -7,7 +7,8 @@ import { CalendarPlus, MapPin, MessageCircle, QrCode, ScanLine } from "lucide-re
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { requestOrigin } from "@/lib/origin";
-import { BRAND } from "@/lib/constants";
+import { brandParts } from "@/lib/brand";
+import { getCurrentTenant } from "@/lib/tenant";
 import { cn, minutesLabel, rupiah, waLink } from "@/lib/format";
 import { formatDateLong, formatTime, tzLabel } from "@/lib/time";
 import type { Booking, BookingStatus } from "@/lib/types";
@@ -63,9 +64,11 @@ async function BookingDetailView({ params, searchParams }: { params: Params; sea
     .select(
       "*, branch:branches(name, slug, address, city, timezone, phone, maps_url), service:services(name, slug), capster:capsters(name, slug, photo_url, status)",
     )
+    .eq("tenant_id", profile.tenant_id)
     .eq("booking_code", decodeURIComponent(code).toUpperCase())
     .maybeSingle();
   if (!data) notFound();
+  const brand = brandParts(await getCurrentTenant()).short;
   const b = data as BookingDetail;
   const tz = b.branch.timezone;
   const isOwner = b.customer_id === profile.id;
@@ -93,7 +96,7 @@ async function BookingDetailView({ params, searchParams }: { params: Params; sea
       .replace(/[-:]/g, "")
       .replace(/\.\d{3}/, "");
   gcal.searchParams.set("action", "TEMPLATE");
-  gcal.searchParams.set("text", `${b.service.name} di ${BRAND.short} ${b.branch.name}`);
+  gcal.searchParams.set("text", `${b.service.name} di ${brand} ${b.branch.name}`);
   gcal.searchParams.set("dates", `${fmt(b.scheduled_at)}/${fmt(b.ends_at)}`);
   gcal.searchParams.set("details", `Kode booking: ${b.booking_code}`);
   gcal.searchParams.set("location", `${b.branch.address}, ${b.branch.city}`);
@@ -221,8 +224,7 @@ async function BookingDetailView({ params, searchParams }: { params: Params; sea
                 +{b.points_awarded} poin
               </Badge>
               <span className="text-sm text-emerald-200">
-                Selesai {b.completed_at ? formatTime(b.completed_at, tz) : ""} — terima kasih sudah potong di{" "}
-                {BRAND.short}!
+                Selesai {b.completed_at ? formatTime(b.completed_at, tz) : ""} — terima kasih sudah potong di {brand}!
               </span>
             </div>
           ) : null}
@@ -240,10 +242,7 @@ async function BookingDetailView({ params, searchParams }: { params: Params; sea
             ) : null}
             {waLink(b.branch.phone) ? (
               <a
-                href={waLink(
-                  b.branch.phone,
-                  `Halo ${BRAND.short} ${b.branch.name}, saya punya booking ${b.booking_code}.`,
-                )!}
+                href={waLink(b.branch.phone, `Halo ${brand} ${b.branch.name}, saya punya booking ${b.booking_code}.`)!}
                 target="_blank"
                 rel="noreferrer"
                 className={buttonClass("outline", "md")}

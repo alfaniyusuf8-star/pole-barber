@@ -65,7 +65,7 @@ async function CapstersView({ searchParams }: { searchParams: SearchParams }) {
               </div>
             </summary>
             <div className="grid gap-6 border-t border-line p-5 xl:grid-cols-[1.4fr_1fr]">
-              <CapsterForm capster={c} branches={scope.branches} back={back} />
+              <CapsterForm capster={c} branches={scope.branches} back={back} tenantId={scope.tenantId} />
               <div className="space-y-5">
                 <div>
                   <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.2em] text-zinc-500">
@@ -121,7 +121,12 @@ async function CapstersView({ searchParams }: { searchParams: SearchParams }) {
       </div>
       <Card className="mt-6 border-dashed">
         <p className="mb-4 font-display text-3xl uppercase leading-none text-white">Tambah capster</p>
-        <CapsterForm branches={scope.branches} back={back} defaultBranch={scope.selected?.id} />
+        <CapsterForm
+          branches={scope.branches}
+          back={back}
+          defaultBranch={scope.selected?.id}
+          tenantId={scope.tenantId}
+        />
       </Card>
     </div>
   );
@@ -132,11 +137,13 @@ function CapsterForm({
   branches,
   back,
   defaultBranch,
+  tenantId,
 }: {
   capster?: Capster;
   branches: Branch[];
   back: string;
   defaultBranch?: string;
+  tenantId: string;
 }) {
   const c = capster;
   const key = c?.id ?? "new";
@@ -174,7 +181,7 @@ function CapsterForm({
         <Textarea id={`cbio-${key}`} name="bio" defaultValue={c?.bio} className="min-h-20" />
       </Field>
       <div className="sm:col-span-2">
-        <ImageUploadField name="photo_url" defaultValue={c?.photo_url} folder="capsters" />
+        <ImageUploadField name="photo_url" defaultValue={c?.photo_url} folder={`${tenantId}/capsters`} />
       </div>
       <Field label="Instagram" htmlFor={`ci-${key}`}>
         <Input id={`ci-${key}`} name="instagram" defaultValue={c?.instagram ?? ""} placeholder="username" />

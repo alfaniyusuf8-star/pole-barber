@@ -10,10 +10,13 @@ import { Badge } from "@/components/ui/badge";
 export function RealtimeRefresher({
   tables,
   channel,
+  tenantId,
   intervalMs = 30_000,
 }: {
   tables: string[];
   channel: string;
+  /** Hanya perubahan milik toko ini yang memicu refresh. */
+  tenantId: string;
   intervalMs?: number;
 }) {
   const router = useRouter();
@@ -27,9 +30,13 @@ export function RealtimeRefresher({
       window.clearTimeout(timer);
       timer = window.setTimeout(() => router.refresh(), 400);
     };
-    let ch = supabase.channel(channel);
+    let ch = supabase.channel(`${channel}-${tenantId}`);
     for (const table of tableKey.split(",")) {
-      ch = ch.on("postgres_changes", { event: "*", schema: "public", table }, refresh);
+      ch = ch.on(
+        "postgres_changes",
+        { event: "*", schema: "public", table, filter: `tenant_id=eq.${tenantId}` },
+        refresh,
+      );
     }
     ch.subscribe((status) => {
       if (status === "SUBSCRIBED") setLive("live");
@@ -43,7 +50,7 @@ export function RealtimeRefresher({
       window.clearInterval(poll);
       void supabase.removeChannel(ch);
     };
-  }, [router, channel, tableKey, intervalMs]);
+  }, [router, channel, tableKey, intervalMs, tenantId]);
 
   return (
     <Badge tone={live === "live" ? "green" : live === "polling" ? "amber" : "zinc"} dot pulse>

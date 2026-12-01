@@ -29,6 +29,7 @@ async function ConsoleLoader() {
   const { data: capsterRow } = await supabase
     .from("capsters")
     .select("*, branch:branches(*)")
+    .eq("tenant_id", profile.tenant_id)
     .eq("profile_id", profile.id)
     .maybeSingle();
 

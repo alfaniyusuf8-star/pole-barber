@@ -1,43 +1,55 @@
 -- =====================================================================
---  DATA DEMO (opsional) — 3 cabang, layanan + harga per cabang,
+--  DATA DEMO (opsional) — toko "pole": 3 cabang, layanan + harga per cabang,
 --  9 capster, tier membership, lookbook. Aman dijalankan ulang.
 -- =====================================================================
 
+insert into public.tenants (id, slug, name, short_name, tagline, payment_instructions, status)
+values (
+  '0a000000-0000-4000-8000-000000000001', 'pole', 'POLE BARBER CO.', 'POLE', 'Potong tegas. Antri jelas.',
+  array[
+    'Transfer ke BCA 123 456 7890 a.n. PT Pole Barber Indonesia',
+    'atau scan QRIS / bayar tunai di kasir cabang mana saja',
+    'Tulis nama + nomor HP di catatan transfer, lalu isi referensi di form'
+  ],
+  'active'
+)
+on conflict (id) do nothing;
+
 insert into public.branches
-  (id, slug, name, address, city, phone, maps_url, timezone, open_time, close_time,
+  (tenant_id, id, slug, name, address, city, phone, maps_url, timezone, open_time, close_time,
    slot_minutes, home_service_enabled, home_service_fee, sort_order)
 values
-  ('11111111-1111-4111-8111-000000000001', 'kemang', 'Kemang', 'Jl. Kemang Raya No. 18', 'Jakarta Selatan',
+  ('0a000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-000000000001', 'kemang', 'Kemang', 'Jl. Kemang Raya No. 18', 'Jakarta Selatan',
    '0812-1000-1801', 'https://maps.google.com/?q=Kemang+Raya+Jakarta', 'Asia/Jakarta', '10:00', '22:00',
    30, true, 35000, 1),
-  ('11111111-1111-4111-8111-000000000002', 'dago', 'Dago', 'Jl. Ir. H. Juanda No. 77', 'Bandung',
+  ('0a000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-000000000002', 'dago', 'Dago', 'Jl. Ir. H. Juanda No. 77', 'Bandung',
    '0812-2000-7702', 'https://maps.google.com/?q=Dago+Bandung', 'Asia/Jakarta', '09:00', '21:00',
    30, true, 25000, 2),
-  ('11111111-1111-4111-8111-000000000003', 'seminyak', 'Seminyak', 'Jl. Kayu Aya No. 9', 'Badung, Bali',
+  ('0a000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-000000000003', 'seminyak', 'Seminyak', 'Jl. Kayu Aya No. 9', 'Badung, Bali',
    '0812-3000-0903', 'https://maps.google.com/?q=Seminyak+Bali', 'Asia/Makassar', '10:00', '22:00',
    30, false, 0, 3)
 on conflict (id) do nothing;
 
 insert into public.services
-  (id, branch_id, slug, name, description, category, duration_min, base_price, home_service_available, sort_order)
+  (tenant_id, id, branch_id, slug, name, description, category, duration_min, base_price, home_service_available, sort_order)
 values
-  ('22222222-2222-4222-8222-000000000001', null, 'signature-cut', 'Signature Cut',
+  ('0a000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-000000000001', null, 'signature-cut', 'Signature Cut',
    'Konsultasi gaya, potong presisi, keramas, hot towel, styling.', 'haircut', 45, 85000, true, 1),
-  ('22222222-2222-4222-8222-000000000002', null, 'classic-cut', 'Classic Cut',
+  ('0a000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-000000000002', null, 'classic-cut', 'Classic Cut',
    'Potong rapi standar + styling cepat.', 'haircut', 30, 60000, true, 2),
-  ('22222222-2222-4222-8222-000000000003', null, 'skin-fade', 'Skin Fade',
+  ('0a000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-000000000003', null, 'skin-fade', 'Skin Fade',
    'Fade sampai kulit dengan transisi halus, detail line-up.', 'haircut', 45, 95000, true, 3),
-  ('22222222-2222-4222-8222-000000000004', null, 'beard-sculpt', 'Beard Sculpt',
+  ('0a000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-000000000004', null, 'beard-sculpt', 'Beard Sculpt',
    'Bentuk & rapikan jenggot, line-up pisau, beard oil.', 'beard', 20, 45000, true, 4),
-  ('22222222-2222-4222-8222-000000000005', null, 'cut-beard-combo', 'Cut + Beard Combo',
+  ('0a000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-000000000005', null, 'cut-beard-combo', 'Cut + Beard Combo',
    'Signature cut plus beard sculpt dalam satu sesi.', 'combo', 60, 130000, true, 5),
-  ('22222222-2222-4222-8222-000000000006', null, 'kids-cut', 'Kids Cut',
+  ('0a000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-000000000006', null, 'kids-cut', 'Kids Cut',
    'Untuk anak sampai 12 tahun. Sabar, cepat, rapi.', 'haircut', 30, 50000, true, 6),
-  ('22222222-2222-4222-8222-000000000007', null, 'hot-towel-shave', 'Hot Towel Shave',
+  ('0a000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-000000000007', null, 'hot-towel-shave', 'Hot Towel Shave',
    'Cukur bersih pakai pisau dengan hot towel klasik.', 'shave', 30, 70000, false, 7),
-  ('22222222-2222-4222-8222-000000000008', null, 'color-highlight', 'Color / Highlight',
+  ('0a000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-000000000008', null, 'color-highlight', 'Color / Highlight',
    'Pewarnaan penuh atau highlight, termasuk konsultasi warna.', 'color', 90, 250000, false, 8),
-  ('22222222-2222-4222-8222-000000000009', '11111111-1111-4111-8111-000000000003', 'surf-salt-reset', 'Surf Salt Reset',
+  ('0a000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-000000000009', '11111111-1111-4111-8111-000000000003', 'surf-salt-reset', 'Surf Salt Reset',
    'Eksklusif Seminyak: scalp detox setelah laut + potong + styling matte.', 'combo', 60, 150000, false, 9)
 on conflict (id) do nothing;
 
@@ -94,15 +106,15 @@ values
 on conflict (id) do nothing;
 
 insert into public.membership_tiers
-  (id, code, name, min_points, price, duration_days, discount_percent, point_multiplier, perks, accent, sort_order)
+  (tenant_id, id, code, name, min_points, price, duration_days, discount_percent, point_multiplier, perks, accent, sort_order)
 values
-  ('44444444-4444-4444-8444-000000000001', 'bronze', 'Bronze', 0, 0, 30, 0, 1.00,
+  ('0a000000-0000-4000-8000-000000000001', '44444444-4444-4444-8444-000000000001', 'bronze', 'Bronze', 0, 0, 30, 0, 1.00,
    array['1 poin tiap Rp1.000', 'Kode referral pribadi', 'Riwayat potong tersimpan'], 'zinc', 1),
-  ('44444444-4444-4444-8444-000000000002', 'silver', 'Silver', 500, 49000, 30, 5, 1.20,
+  ('0a000000-0000-4000-8000-000000000001', '44444444-4444-4444-8444-000000000002', 'silver', 'Silver', 500, 49000, 30, 5, 1.20,
    array['Diskon 5% semua layanan', 'Poin x1.2', 'Reminder potong rutin'], 'blue', 2),
-  ('44444444-4444-4444-8444-000000000003', 'gold', 'Gold', 1500, 99000, 30, 10, 1.50,
+  ('0a000000-0000-4000-8000-000000000001', '44444444-4444-4444-8444-000000000003', 'gold', 'Gold', 1500, 99000, 30, 10, 1.50,
    array['Diskon 10% semua layanan', 'Poin x1.5', 'Hot towel gratis tiap kunjungan'], 'red', 3),
-  ('44444444-4444-4444-8444-000000000004', 'platinum', 'Platinum', 4000, 199000, 30, 15, 2.00,
+  ('0a000000-0000-4000-8000-000000000001', '44444444-4444-4444-8444-000000000004', 'platinum', 'Platinum', 4000, 199000, 30, 15, 2.00,
    array['Diskon 15% semua layanan', 'Poin x2', 'Minuman & hot towel gratis', 'Prioritas capster favorit'], 'white', 4)
 on conflict (id) do nothing;
 

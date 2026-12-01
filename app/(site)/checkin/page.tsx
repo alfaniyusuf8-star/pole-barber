@@ -37,16 +37,26 @@ async function CheckinView({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const raw = typeof sp.t === "string" ? sp.t.trim() : "";
   const ref = /^[A-Za-z0-9-]{6,64}$/.test(raw) ? raw : "";
-  await requireRole(["admin", "capster"], ref ? `/checkin?t=${encodeURIComponent(ref)}` : "/checkin");
+  const staff = await requireRole(["admin", "capster"], ref ? `/checkin?t=${encodeURIComponent(ref)}` : "/checkin");
 
   let booking: Row | null = null;
   if (ref) {
     const supabase = await createClient();
     const select = "*, branch:branches(name, timezone), service:services(name), capster:capsters(name)";
-    const byToken = await supabase.from("bookings").select(select).eq("qr_token", ref).maybeSingle();
+    const byToken = await supabase
+      .from("bookings")
+      .select(select)
+      .eq("tenant_id", staff.tenant_id)
+      .eq("qr_token", ref)
+      .maybeSingle();
     booking = (byToken.data as Row | null) ?? null;
     if (!booking) {
-      const byCode = await supabase.from("bookings").select(select).eq("booking_code", ref.toUpperCase()).maybeSingle();
+      const byCode = await supabase
+        .from("bookings")
+        .select(select)
+        .eq("tenant_id", staff.tenant_id)
+        .eq("booking_code", ref.toUpperCase())
+        .maybeSingle();
       booking = (byCode.data as Row | null) ?? null;
     }
   }

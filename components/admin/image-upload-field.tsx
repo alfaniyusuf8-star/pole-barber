@@ -7,7 +7,8 @@ import { Input, Label } from "@/components/ui/field";
 
 /**
  * Upload langsung dari browser ke Supabase Storage (bucket publik "media").
- * Policy storage hanya mengizinkan admin -> aman tanpa service role di client,
+ * Policy storage hanya mengizinkan admin toko pemilik folder "<tenant_id>/..."
+ * -> aman tanpa service role di client,
  * dan tidak terkena batas ukuran body Server Action / Vercel.
  */
 export function ImageUploadField({

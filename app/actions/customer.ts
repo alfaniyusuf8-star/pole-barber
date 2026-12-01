@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { currentTenantId } from "@/lib/tenant";
 import { zonedTimeToUtc } from "@/lib/time";
 
 export type FormState = { error?: string; success?: string } | null;
@@ -35,6 +36,13 @@ export async function requestMembershipAction(_prev: FormState, formData: FormDa
 
   const { supabase, uid } = await requireUser();
   if (!uid) redirect("/login?next=/membership");
+  const { data: branch } = await supabase
+    .from("branches")
+    .select("id")
+    .eq("id", parsed.data.branch_id)
+    .eq("tenant_id", await currentTenantId())
+    .maybeSingle();
+  if (!branch) return { error: "Cabang tidak ditemukan di barbershop ini." };
   const { error } = await supabase.rpc("request_membership", {
     p_tier_id: parsed.data.tier_id,
     p_branch_id: parsed.data.branch_id,
@@ -84,6 +92,7 @@ export async function requestHomeServiceAction(_prev: FormState, formData: FormD
     .from("branches")
     .select("timezone")
     .eq("id", parsed.data.branch_id)
+    .eq("tenant_id", await currentTenantId())
     .maybeSingle();
   if (!branch) return { error: "Cabang tidak ditemukan." };
   const preferredAt = zonedTimeToUtc(parsed.data.date, parsed.data.time, branch.timezone as string).toISOString();

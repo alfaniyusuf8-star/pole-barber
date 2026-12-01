@@ -1,13 +1,15 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LogOut, ScanLine } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
+import { tenantMetadata } from "@/lib/tenant-metadata";
 import { Logo } from "@/components/site/logo";
 import { buttonClass } from "@/components/ui/button";
 import { PoleStripe } from "@/components/ui/misc";
 
-export const metadata: Metadata = { title: "Konsol capster" };
+export async function generateMetadata() {
+  return tenantMetadata("Konsol capster");
+}
 
 export default function CapsterLayout({ children }: { children: ReactNode }) {
   return (
