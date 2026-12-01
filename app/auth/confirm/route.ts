@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { roleHome, safeNext } from "@/lib/safe-redirect";
 import { currentTenantId, getCurrentTenant } from "@/lib/tenant";
 import type { UserRole } from "@/lib/types";
+import { requestOrigin } from "@/lib/origin";
 
 // Konfirmasi email / magic link. Mendukung template "token_hash" (disarankan
 // untuk SSR) maupun alur PKCE "?code=".
@@ -14,6 +15,8 @@ export async function GET(request: NextRequest) {
   const code = url.searchParams.get("code");
   const next = safeNext(url.searchParams.get("next"), "");
 
+  // Origin yang dilihat browser (request.url bisa berisi host internal server).
+  const origin = await requestOrigin();
   const supabase = await createClient();
   let ok = false;
   if (tokenHash && type) {
@@ -25,7 +28,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (!ok) {
-    return NextResponse.redirect(new URL("/login?error=confirm", url.origin));
+    return NextResponse.redirect(new URL("/login?error=confirm", origin));
   }
 
   // Daftar dari domain sendiri toko: konfirmasi lewat subdomain, lalu kembali ke domain toko.
@@ -45,5 +48,5 @@ export async function GET(request: NextRequest) {
     const { data: member } = await supabase.rpc("join_tenant", { p_tenant_id: await currentTenantId() });
     role = ((member as { role?: UserRole } | null)?.role as UserRole) ?? "customer";
   }
-  return NextResponse.redirect(new URL(next || roleHome(role), url.origin));
+  return NextResponse.redirect(new URL(next || roleHome(role), origin));
 }

@@ -5,6 +5,7 @@ import { getSessionProfile } from "@/lib/auth";
 import { tenantMetadata } from "@/lib/tenant-metadata";
 import { signOutAction } from "@/app/actions/auth";
 import { AdminNav } from "@/components/admin/admin-nav";
+import { SubscriptionBanner } from "@/components/admin/subscription-banner";
 import { Logo } from "@/components/site/logo";
 import { buttonClass } from "@/components/ui/button";
 import { PoleStripe } from "@/components/ui/misc";
@@ -57,7 +58,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         <aside className="border-b border-white/10 px-3 py-3 lg:sticky lg:top-[68px] lg:h-[calc(100dvh-68px)] lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r lg:py-6">
           <AdminNav />
         </aside>
-        <main className="min-w-0 flex-1 px-4 py-8 sm:px-8">{children}</main>
+        <main className="min-w-0 flex-1 px-4 py-8 sm:px-8">
+          <Suspense fallback={null}>
+            <SubscriptionBanner />
+          </Suspense>
+          {children}
+        </main>
       </div>
     </div>
   );

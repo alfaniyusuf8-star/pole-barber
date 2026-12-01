@@ -7,6 +7,7 @@ import {
   Crown,
   Globe,
   Ticket,
+  CreditCard,
   Building2,
   House,
   Images,
@@ -31,6 +32,7 @@ const ITEMS = [
   { href: "/admin/lookbook", label: "Lookbook", icon: Images },
   { href: "/admin/users", label: "Pengguna", icon: Users },
   { href: "/admin/domain", label: "Domain", icon: Globe },
+  { href: "/admin/billing", label: "Langganan", icon: CreditCard },
 ];
 
 export function AdminNav() {

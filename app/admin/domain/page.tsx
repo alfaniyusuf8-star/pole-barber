@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { CheckCircle2, Globe, Hourglass } from "lucide-react";
 import { getAdminScope, type SP } from "@/lib/admin";
 import { tenantUrl } from "@/lib/tenant-host";
+import Link from "next/link";
+import { PLANS, subscriptionState } from "@/lib/plans";
 import { getTenantDomainStatus, vercelDomainsEnabled, type DomainStatus } from "@/lib/vercel-domains";
 import { checkCustomDomain, connectCustomDomain, removeCustomDomain } from "@/app/actions/domain";
 import { AdminFlash, AdminHeader } from "@/components/admin/ui";
@@ -28,13 +30,14 @@ async function DomainView({ searchParams }: { searchParams: SearchParams }) {
   const scope = await getAdminScope(sp);
   const { data: tenant } = await scope.admin
     .from("tenants")
-    .select("slug, custom_domain, custom_domain_verified_at")
+    .select("slug, custom_domain, custom_domain_verified_at, status, plan, trial_ends_at, paid_until")
     .eq("id", scope.tenantId)
     .single();
   const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
   const builtIn = tenantUrl(tenant!.slug as string, root);
   const domain = (tenant?.custom_domain as string | null) ?? null;
   const enabled = vercelDomainsEnabled();
+  const planAllows = PLANS[subscriptionState(tenant!).plan].customDomain;
 
   let status: DomainStatus | null = null;
   let statusError: string | null = null;
@@ -87,6 +90,15 @@ async function DomainView({ searchParams }: { searchParams: SearchParams }) {
             <FormAlert tone="info">
               Fitur domain sendiri belum diaktifkan oleh pengelola platform. Sementara itu website kamu tetap bisa
               dibuka lewat alamat bawaan di atas.
+            </FormAlert>
+          </div>
+        ) : !planAllows && !domain ? (
+          <div className="mt-5">
+            <FormAlert tone="info">
+              Domain sendiri tersedia mulai paket Pro.{" "}
+              <Link href="/admin/billing" className="font-semibold underline underline-offset-4">
+                Lihat paket
+              </Link>
             </FormAlert>
           </div>
         ) : !scope.isSuper ? (

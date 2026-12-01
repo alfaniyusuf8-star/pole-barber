@@ -93,6 +93,7 @@ export interface Tenant {
   payment_instructions: string[];
   status: TenantStatus;
   trial_ends_at: string | null;
+  paid_until: string | null;
   plan: string;
   custom_domain: string | null;
   settings: Record<string, unknown>;

@@ -77,6 +77,34 @@ async function Overview({ searchParams }: { searchParams: SearchParams }) {
         />
       </AdminHeader>
       <AdminFlash sp={sp} />
+      {sp.baru === "1" ? (
+        <Card className="mb-6 border-emerald-500/40" data-testid="welcome">
+          <p className="font-display text-3xl uppercase text-white">Selamat datang! Toko kamu sudah online.</p>
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-zinc-300">
+            <li>
+              Cek harga di{" "}
+              <Link href="/admin/services" className="text-pole-blue-hi underline underline-offset-4">
+                Layanan & harga
+              </Link>{" "}
+              dan jam buka di{" "}
+              <Link href="/admin/branches" className="text-pole-blue-hi underline underline-offset-4">
+                Cabang
+              </Link>
+              .
+            </li>
+            <li>
+              Tambahkan capster di{" "}
+              <Link href="/admin/capsters" className="text-pole-blue-hi underline underline-offset-4">
+                Capster
+              </Link>{" "}
+              supaya pelanggan bisa booking.
+            </li>
+            <li>
+              Bagikan alamat website kamu ke pelanggan (tombol <b>Lihat situs</b> di atas).
+            </li>
+          </ol>
+        </Card>
+      ) : null}
       <BranchScopeTabs path="/admin" branches={scope.branches} selected={scope.selected} isSuper={scope.isSuper} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">

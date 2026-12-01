@@ -33,6 +33,30 @@ Tema hitam `#050505`, merah `#ff1f3d`, biru elektrik `#2563ff` ala barber pole; 
 
 ---
 
+## Langganan & panel platform
+
+- **Daftar mandiri** di `domainutama/daftar`: owner mengisi nama toko, alamat website (subdomain), cabang pertama,
+  dan akun. Toko langsung jadi (1 cabang + 4 layanan contoh) dengan **trial 14 hari fitur Pro**, owner langsung
+  masuk ke `/admin` tokonya. Satu email hanya sekali trial.
+- **Paket** (`lib/plans.ts` = `public.plan_limits()`):
+
+  | Paket  | Harga/bulan | Cabang | Capster aktif | Poin & membership, home service, domain sendiri |
+  | ------ | ----------- | ------ | ------------- | ----------------------------------------------- |
+  | Basic  | Rp99.000    | 1      | 3             | –                                               |
+  | Pro    | Rp249.000   | 3      | 15            | ✓                                               |
+  | Bisnis | Rp499.000   | ∞      | ∞             | ✓                                               |
+
+  12 bulan = bayar 10. Batas & fitur dijaga trigger database, bukan hanya UI.
+
+- **Bayar**: owner membuat tagihan di Admin → Langganan (nominal + kode unik 3 digit), transfer, lalu klik
+  "Saya sudah transfer". Super admin mengonfirmasi di `domainutama/admin` → paket aktif, masa aktif bertambah
+  (berlanjut dari sisa masa aktif).
+- **Habis**: banner pengingat di admin; 3 hari masa tenggang, lalu website pelanggan ditutup (data aman, owner
+  tetap bisa masuk admin untuk membayar).
+- **Panel platform** (`domainutama/admin`, login di `domainutama/masuk`): semua toko + pemilik, tagihan menunggu,
+  perpanjang trial, ubah paket, nonaktifkan toko, atur rekening & WhatsApp tujuan transfer. Akses:
+  `profiles.is_platform_admin = true` atau email di `PLATFORM_ADMIN_EMAILS`.
+
 ## Fitur
 
 | #    | Fitur                                                                                                                                                                   | Lokasi                                                        |

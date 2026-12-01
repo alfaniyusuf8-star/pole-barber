@@ -8,6 +8,7 @@ import {
   TENANT_SLUG_HEADER,
   resolveHost,
 } from "@/lib/tenant-host";
+import { isBlocked, subscriptionState } from "@/lib/plans";
 
 /** Rute toko yang wajib login (cek optimistis; otorisasi role tetap di server). */
 const PROTECTED: RegExp[] = [
@@ -18,13 +19,20 @@ const PROTECTED: RegExp[] = [
   /^\/booking\/[^/]+/,
 ];
 
-/** Saat toko di-suspend, hanya pemilik yang masih bisa masuk (untuk melihat status). */
+/** Saat toko nonaktif (suspend / langganan habis), hanya admin yang masih bisa masuk (untuk membayar). */
 const SUSPENDED_ALLOWED: RegExp[] = [/^\/admin(\/|$)/, /^\/login$/, /^\/auth\//];
 
 const NOT_FOUND_PATH = "/platform/toko-tidak-ditemukan";
 const SUSPENDED_PATH = "/platform/toko-nonaktif";
 
-type TenantRow = { id: string; slug: string; status: "trial" | "active" | "suspended" };
+type TenantRow = {
+  id: string;
+  slug: string;
+  status: "trial" | "active" | "suspended";
+  plan: string;
+  trial_ends_at: string | null;
+  paid_until: string | null;
+};
 
 // Cache kecil per instance server: proxy berjalan di setiap request.
 const tenantCache = new Map<string, { at: number; value: TenantRow | null }>();
@@ -37,7 +45,7 @@ async function lookupTenant(by: "slug" | "custom_domain", value: string): Promis
   if (hit && Date.now() - hit.at < TENANT_TTL_MS) return hit.value;
   try {
     const res = await fetch(
-      `${supabaseUrl()}/rest/v1/tenants?${by}=eq.${encodeURIComponent(value)}&select=id,slug,status&limit=1`,
+      `${supabaseUrl()}/rest/v1/tenants?${by}=eq.${encodeURIComponent(value)}&select=id,slug,status,plan,trial_ends_at,paid_until&limit=1`,
       { headers: { apikey: supabasePublishableKey(), accept: "application/json" }, cache: "no-store" },
     );
     if (!res.ok) return "error";
@@ -104,7 +112,7 @@ export async function handleRequest(request: NextRequest) {
         headers.set(TENANT_ID_HEADER, tenant.id);
         headers.set(TENANT_SLUG_HEADER, tenant.slug);
         isTenant = true;
-        if (tenant.status === "suspended" && !SUSPENDED_ALLOWED.some((re) => re.test(path))) {
+        if (isBlocked(subscriptionState(tenant)) && !SUSPENDED_ALLOWED.some((re) => re.test(path))) {
           rewrite = new URL(SUSPENDED_PATH, url);
         }
         if (

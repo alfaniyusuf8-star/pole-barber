@@ -8,7 +8,7 @@ import { TENANT_ID_HEADER, TENANT_SLUG_HEADER, normalizeHost } from "@/lib/tenan
 import type { Tenant } from "@/lib/types";
 
 export const TENANT_COLS =
-  "id, slug, name, short_name, tagline, payment_instructions, status, trial_ends_at, plan, custom_domain, settings, loyalty_stamps_enabled, loyalty_points_enabled, stamp_goal, stamp_reward_label, stamp_reward_percent, stamp_reward_max, stamp_expiry_days";
+  "id, slug, name, short_name, tagline, payment_instructions, status, trial_ends_at, paid_until, plan, custom_domain, settings, loyalty_stamps_enabled, loyalty_points_enabled, stamp_goal, stamp_reward_label, stamp_reward_percent, stamp_reward_max, stamp_expiry_days";
 
 /**
  * Toko untuk request ini. Sumbernya header yang HANYA diisi proxy.ts dari host

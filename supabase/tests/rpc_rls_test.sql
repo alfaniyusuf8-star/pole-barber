@@ -790,5 +790,125 @@ select pg_temp.ok((public.finish_booking(current_setting('test.wv')::uuid) -> 's
   'potong gratis pakai voucher tidak menambah stamp');
 reset role;
 
+-- ---------------------------------------------------------------------
+-- LANGGANAN: daftar mandiri, trial, batas paket, tagihan
+-- ---------------------------------------------------------------------
+insert into auth.users (instance_id, id, aud, role, email, raw_user_meta_data, created_at, updated_at)
+values ('00000000-0000-0000-0000-000000000000', 'aaaaaaaa-0000-4000-8000-000000000031', 'authenticated', 'authenticated',
+        'Baru@Test.Local', '{"full_name":"Owner Baru"}', now(), now());
+select set_config('test.nt', public.create_tenant_signup('aaaaaaaa-0000-4000-8000-000000000031', 'tokobaru',
+  'Toko Baru Barber', 'Cabang Utama', 'Depok', 'Jl. Margonda 1', '0812-0000-3131')::text, true);
+select pg_temp.ok((select status = 'trial' and plan = 'pro' and trial_ends_at > now() + interval '13 days'
+                    and not loyalty_points_enabled and loyalty_stamps_enabled
+                   from public.tenants where id = current_setting('test.nt')::uuid),
+  'daftar mandiri: status trial 14 hari, fitur Pro, stamp aktif, poin mati');
+select pg_temp.ok((select role = 'admin' and branch_id is null from public.tenant_members
+                   where tenant_id = current_setting('test.nt')::uuid and profile_id = 'aaaaaaaa-0000-4000-8000-000000000031'),
+  'pendaftar jadi owner toko barunya');
+select pg_temp.ok((select count(*) from public.branch_service_catalog where tenant_id = current_setting('test.nt')::uuid) = 4,
+  'toko baru langsung punya 1 cabang + 4 layanan siap booking');
+do $$ begin
+  perform public.create_tenant_signup('aaaaaaaa-0000-4000-8000-000000000031', 'tokobaru2', 'Lagi', '', 'X', 'Y', '1');
+  raise exception 'harusnya gagal';
+exception when others then
+  if sqlerrm <> 'TRIAL_USED' then raise; end if;
+end $$;
+select pg_temp.ok(true, 'satu email hanya sekali free trial');
+do $$ begin
+  perform public.create_tenant_signup('aaaaaaaa-0000-4000-8000-000000000001', 'pole', 'Duplikat', '', 'X', 'Y', '1');
+  raise exception 'harusnya gagal';
+exception when others then
+  if sqlerrm <> 'SLUG_TAKEN' then raise; end if;
+end $$;
+select pg_temp.ok(true, 'subdomain yang sudah dipakai ditolak');
+
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000031');
+set local role authenticated;
+do $$ begin
+  perform public.create_tenant_signup('aaaaaaaa-0000-4000-8000-000000000031', 'curang', 'X', '', 'X', 'Y', '1');
+  raise exception 'harusnya gagal';
+exception when insufficient_privilege then null;
+end $$;
+select pg_temp.ok(true, 'create_tenant_signup tidak bisa dipanggil langsung dari browser');
+reset role;
+
+-- batas paket: trial = Pro (3 cabang)
+insert into public.branches (tenant_id, slug, name) values
+  (current_setting('test.nt')::uuid, 'dua', 'Dua'), (current_setting('test.nt')::uuid, 'tiga', 'Tiga');
+do $$ begin
+  insert into public.branches (tenant_id, slug, name) values (current_setting('test.nt')::uuid, 'empat', 'Empat');
+  raise exception 'harusnya gagal';
+exception when others then
+  if sqlerrm not like 'Paket Pro maksimal 3 cabang%' then raise; end if;
+end $$;
+select pg_temp.ok(true, 'trial/Pro: cabang ke-4 ditolak');
+
+-- tagihan Basic 1 bulan -> konfirmasi -> aktif, fitur Pro dimatikan
+update public.tenants set loyalty_points_enabled = true where id = current_setting('test.nt')::uuid;
+update public.branches set home_service_enabled = true where tenant_id = current_setting('test.nt')::uuid and slug = 'utama';
+insert into public.subscription_invoices (number, tenant_id, plan, months, amount, unique_code, total)
+values ('INV-T1', current_setting('test.nt')::uuid, 'basic', 1, 99000, 123, 99123);
+do $$ begin
+  insert into public.subscription_invoices (number, tenant_id, plan, months, amount, unique_code, total)
+  values ('INV-T2', current_setting('test.nt')::uuid, 'pro', 1, 249000, 1, 249001);
+  raise exception 'harusnya gagal';
+exception when unique_violation then null;
+end $$;
+select pg_temp.ok(true, 'hanya satu tagihan menunggu per toko');
+
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000031');
+set local role authenticated;
+select pg_temp.ok((select count(*) from public.subscription_invoices) = 1, 'owner melihat tagihan tokonya');
+reset role;
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000022');
+set local role authenticated;
+select pg_temp.ok((select count(*) from public.subscription_invoices) = 0, 'pelanggan/toko lain tidak melihat tagihan');
+reset role;
+
+select set_config('test.conf', public.confirm_subscription_invoice(
+  (select id from public.subscription_invoices where number = 'INV-T1'), 'aaaaaaaa-0000-4000-8000-000000000001')::text, true);
+select pg_temp.ok((select status = 'active' and plan = 'basic' and not loyalty_points_enabled
+                     and paid_until between now() + interval '27 days' and now() + interval '32 days'
+                   from public.tenants where id = current_setting('test.nt')::uuid),
+  'konfirmasi bayar: aktif paket Basic 1 bulan, poin dimatikan');
+select pg_temp.ok(not exists (select 1 from public.branches where tenant_id = current_setting('test.nt')::uuid and home_service_enabled),
+  'turun ke Basic: home service dimatikan');
+do $$ begin
+  update public.tenants set loyalty_points_enabled = true where id = current_setting('test.nt')::uuid;
+  raise exception 'harusnya gagal';
+exception when others then
+  if sqlerrm not like 'Poin & membership tersedia mulai paket Pro%' then raise; end if;
+end $$;
+select pg_temp.ok(true, 'Basic: poin & membership tidak bisa dinyalakan');
+do $$ begin
+  perform public.confirm_subscription_invoice((select id from public.subscription_invoices where number = 'INV-T1'), null);
+  raise exception 'harusnya gagal';
+exception when others then
+  if sqlerrm not like 'Tagihan ini sudah dibayar%' then raise; end if;
+end $$;
+select pg_temp.ok(true, 'tagihan yang sudah dibayar tidak bisa dikonfirmasi dua kali');
+
+-- perpanjangan berlanjut dari paid_until
+insert into public.subscription_invoices (number, tenant_id, plan, months, amount, unique_code, total)
+values ('INV-T3', current_setting('test.nt')::uuid, 'pro', 3, 747000, 5, 747005);
+select public.confirm_subscription_invoice((select id from public.subscription_invoices where number = 'INV-T3'), null);
+select pg_temp.ok((select plan = 'pro' and paid_until > now() + interval '115 days' from public.tenants
+                   where id = current_setting('test.nt')::uuid),
+  'perpanjang 3 bulan Pro: dihitung dari akhir masa aktif sebelumnya');
+
+-- Basic: capster aktif maksimal 3
+update public.tenants set plan = 'basic' where id = current_setting('test.nt')::uuid;
+insert into public.capsters (branch_id, slug, name)
+select id, 'c' || g, 'Capster ' || g from public.branches, generate_series(1, 3) g
+where tenant_id = current_setting('test.nt')::uuid and slug = 'utama';
+do $$ begin
+  insert into public.capsters (branch_id, slug, name)
+  select id, 'c4', 'Capster 4' from public.branches where tenant_id = current_setting('test.nt')::uuid and slug = 'utama';
+  raise exception 'harusnya gagal';
+exception when others then
+  if sqlerrm not like 'Paket Basic maksimal 3 capster%' then raise; end if;
+end $$;
+select pg_temp.ok(true, 'Basic: capster aktif ke-4 ditolak');
+
 \echo '=== SEMUA TES LULUS (rollback) ==='
 rollback;

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getAdminScope, type SP } from "@/lib/admin";
 import { saveLoyaltySettings } from "@/app/actions/loyalty";
+import { PLANS, subscriptionState } from "@/lib/plans";
 import { AdminFlash, AdminHeader } from "@/components/admin/ui";
 import { Checkbox, Field, Input, Select } from "@/components/ui/field";
 import { Card, Skeleton } from "@/components/ui/misc";
@@ -25,7 +26,7 @@ async function LoyaltyView({ searchParams }: { searchParams: SearchParams }) {
     scope.admin
       .from("tenants")
       .select(
-        "loyalty_stamps_enabled, loyalty_points_enabled, stamp_goal, stamp_reward_label, stamp_reward_percent, stamp_reward_max, stamp_expiry_days",
+        "status, plan, trial_ends_at, paid_until, loyalty_stamps_enabled, loyalty_points_enabled, stamp_goal, stamp_reward_label, stamp_reward_percent, stamp_reward_max, stamp_expiry_days",
       )
       .eq("id", scope.tenantId)
       .single(),
@@ -36,6 +37,7 @@ async function LoyaltyView({ searchParams }: { searchParams: SearchParams }) {
       .order("sort_order"),
   ]);
   const locked = !scope.isSuper;
+  const pointsAllowed = t ? PLANS[subscriptionState(t).plan].points : false;
 
   return (
     <div className="max-w-4xl">
@@ -112,6 +114,7 @@ async function LoyaltyView({ searchParams }: { searchParams: SearchParams }) {
           <Card className="space-y-3">
             <Checkbox
               name="points"
+              disabled={!pointsAllowed && !t?.loyalty_points_enabled}
               defaultChecked={t?.loyalty_points_enabled}
               label="Aktifkan poin & tier membership (Bronze → Platinum)"
             />

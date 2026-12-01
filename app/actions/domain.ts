@@ -1,5 +1,6 @@
 "use server";
 
+import { PLANS, subscriptionState } from "@/lib/plans";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
@@ -48,8 +49,15 @@ export async function connectCustomDomain(formData: FormData) {
   }
 
   const admin = createAdminClient();
-  const { data: tenant } = await admin.from("tenants").select("custom_domain").eq("id", ctx.tenantId).single();
+  const { data: tenant } = await admin
+    .from("tenants")
+    .select("custom_domain, status, plan, trial_ends_at, paid_until")
+    .eq("id", ctx.tenantId)
+    .single();
   if (tenant?.custom_domain) back("err", "Hapus domain yang lama dulu sebelum memasang domain baru.");
+  if (!tenant || !PLANS[subscriptionState(tenant).plan].customDomain) {
+    back("err", "Domain sendiri tersedia mulai paket Pro. Upgrade di menu Langganan.");
+  }
   const { data: taken } = await admin
     .from("tenants")
     .select("id")
