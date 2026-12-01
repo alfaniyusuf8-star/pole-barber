@@ -10,6 +10,7 @@ import { requestOrigin } from "@/lib/origin";
 import { safeNext } from "@/lib/safe-redirect";
 import { PREVIEW_QUERY, isValidSlug, normalizeHost } from "@/lib/tenant-host";
 import { TRIAL_DAYS } from "@/lib/plans";
+import { addTenantDomain, vercelDomainsEnabled } from "@/lib/vercel-domains";
 
 export type SignupState = { error?: string; fields?: Record<string, string> } | null;
 
@@ -139,6 +140,13 @@ export async function signupTenantAction(_prev: SignupState, formData: FormData)
     if (rpcError.message.includes("TRIAL_USED")) return fail("Email ini sudah pernah memakai free trial.");
     if (rpcError.message.includes("SLUG_TAKEN")) return fail(`Alamat ${v.slug} sudah dipakai. Coba yang lain.`);
     return fail(`Gagal membuat toko: ${rpcError.message}`);
+  }
+
+  // Subdomain toko didaftarkan satu per satu ke project Vercel supaya dapat sertifikat HTTPS sendiri
+  // (wildcard *.domain hanya bisa ber-SSL kalau DNS dikelola Vercel). Gagal di sini tidak membatalkan pendaftaran.
+  const rootDomain = normalizeHost(process.env.NEXT_PUBLIC_ROOT_DOMAIN);
+  if (rootDomain && vercelDomainsEnabled()) {
+    await addTenantDomain(`${v.slug}.${rootDomain}`).catch(() => undefined);
   }
 
   // Langsung masuk: magic link sekali pakai diverifikasi di domain toko (cookie sesi milik domain toko).
