@@ -3,7 +3,7 @@
 --  9 capster, tier membership, lookbook. Aman dijalankan ulang.
 -- =====================================================================
 
-insert into public.tenants (id, slug, name, short_name, tagline, payment_instructions, status)
+insert into public.tenants (id, slug, name, short_name, tagline, payment_instructions, status, loyalty_points_enabled)
 values (
   '0a000000-0000-4000-8000-000000000001', 'pole', 'POLE BARBER CO.', 'POLE', 'Potong tegas. Antri jelas.',
   array[
@@ -11,7 +11,8 @@ values (
     'atau scan QRIS / bayar tunai di kasir cabang mana saja',
     'Tulis nama + nomor HP di catatan transfer, lalu isi referensi di form'
   ],
-  'active'
+  'active',
+  true
 )
 on conflict (id) do nothing;
 

@@ -8,7 +8,8 @@ import { PAYMENT_METHODS } from "@/lib/constants";
 import { getCurrentTenant } from "@/lib/tenant";
 import { rupiah } from "@/lib/format";
 import { formatDateShort } from "@/lib/time";
-import type { Loyalty, Membership } from "@/lib/types";
+import type { Loyalty, Membership, MyStamps } from "@/lib/types";
+import { StampCard } from "@/components/account/stamp-card";
 import { cancelMembershipRequestAction } from "@/app/actions/customer";
 import { LoyaltyCard } from "@/components/account/loyalty-card";
 import { MembershipForm } from "@/components/account/membership-form";
@@ -20,19 +21,18 @@ import { SubmitButton } from "@/components/ui/submit-button";
 
 export const metadata: Metadata = {
   title: "Membership",
-  description: "Tier Bronze sampai Platinum: diskon otomatis, poin berlipat, dan bonus referral.",
+  description: "Kumpulkan stamp atau poin setiap potong, tukarkan dengan hadiah dan diskon.",
 };
 
 export default function MembershipPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
-      <Eyebrow className="text-pole-red-hi">Membership · poin · referral</Eyebrow>
+      <Eyebrow className="text-pole-red-hi">Program loyalitas</Eyebrow>
       <Display as="h1" className="mb-4 mt-3 text-[clamp(3.5rem,9vw,8rem)] text-white">
         Langganan rapi.
       </Display>
       <p className="mb-12 max-w-2xl text-zinc-400">
-        Setiap potong = poin (1 poin / Rp1.000, dikali pengali tier). Tier naik otomatis dari total poin, atau aktifkan
-        langsung dengan membership berbayar — dikonfirmasi manual oleh admin cabang.
+        Setiap potong tercatat otomatis di akunmu — kumpulkan stamp atau poin, lalu tukarkan dengan hadiah dan diskon.
       </p>
       <Suspense fallback={<Skeleton className="h-80" />}>
         <MembershipSection />
@@ -58,6 +58,10 @@ async function MyMembership() {
   }
   const supabase = await createClient();
   const tenant = await getCurrentTenant();
+  if (!tenant.loyalty_points_enabled) {
+    const { data: stamps } = await supabase.rpc("get_my_stamps", { p_tenant_id: tenant.id });
+    return stamps && (stamps as MyStamps).enabled ? <StampCard stamps={stamps as MyStamps} /> : null;
+  }
   const [{ data: loyalty }, { data: memberships }, tiers, branches, origin] = await Promise.all([
     supabase.rpc("get_my_loyalty", { p_tenant_id: tenant.id }),
     supabase

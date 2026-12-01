@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Check, House, MapPin } from "lucide-react";
 import { getSessionProfile } from "@/lib/auth";
-import { currentTenantId } from "@/lib/tenant";
+import { currentTenantId, getCurrentTenant } from "@/lib/tenant";
 import { createClient } from "@/lib/supabase/server";
 import {
   getBranches,
@@ -14,7 +14,7 @@ import {
 } from "@/lib/data/public";
 import { TIER_ACCENT } from "@/lib/constants";
 import { cn, rupiah } from "@/lib/format";
-import type { Loyalty } from "@/lib/types";
+import type { Loyalty, MyStamps } from "@/lib/types";
 import { BookingWizard, type WizardInitial } from "@/components/booking/booking-wizard";
 import { LiveStatusBoard } from "@/components/landing/live-status-board";
 import { CategoryPills, LookbookCard } from "@/components/lookbook/lookbook-card";
@@ -55,12 +55,17 @@ export async function BookingSection({
 
   let discountPercent = 0;
   let tierName: string | null = null;
+  let vouchers: MyStamps["vouchers"] = [];
   if (profile) {
     const supabase = await createClient();
-    const { data } = await supabase.rpc("get_my_loyalty", { p_tenant_id: profile.tenant_id });
+    const [{ data }, { data: stamps }] = await Promise.all([
+      supabase.rpc("get_my_loyalty", { p_tenant_id: profile.tenant_id }),
+      supabase.rpc("get_my_stamps", { p_tenant_id: profile.tenant_id }),
+    ]);
     const loyalty = data as Loyalty | null;
     discountPercent = loyalty?.tier?.discount_percent ?? 0;
     tierName = loyalty?.tier?.tier_name ?? null;
+    vouchers = (stamps as MyStamps | null)?.vouchers ?? [];
   }
 
   const initial: WizardInitial = {
@@ -86,6 +91,7 @@ export async function BookingSection({
       basePath={basePath}
       surface={surface}
       tenantId={tenantId}
+      vouchers={vouchers}
     />
   );
 }
@@ -154,8 +160,47 @@ export async function CapsterGridSection() {
   );
 }
 
+function StampPromo({ goal, label }: { goal: number; label: string }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-center gap-6 rounded-3xl border border-pole-red/50 bg-ink p-6 text-white glow-red">
+      <div className="flex flex-wrap gap-1.5" aria-hidden>
+        {Array.from({ length: goal }, (_, i) => (
+          <span
+            key={i}
+            className={cn(
+              "size-7 rounded-full border-2",
+              i < goal - 1 ? "border-pole-red bg-pole-red" : "border-dashed border-white/40",
+            )}
+          />
+        ))}
+      </div>
+      <div>
+        <p className="font-display text-5xl uppercase leading-none">
+          {goal}x potong = <span className="text-pole-red-hi">{label}</span>
+        </p>
+        <p className="mt-2 text-sm text-zinc-400">
+          Stamp masuk otomatis ke akunmu setiap selesai potong (booking online atau walk-in dengan nomor HP terdaftar).
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export async function MembershipSection() {
-  const tiers = await getTiers();
+  const [tiers, tenant] = await Promise.all([getTiers(), getCurrentTenant()]);
+  const stamp = tenant.loyalty_stamps_enabled ? (
+    <StampPromo goal={tenant.stamp_goal} label={tenant.stamp_reward_label} />
+  ) : null;
+  if (!tenant.loyalty_points_enabled) return stamp;
+  return (
+    <>
+      {stamp}
+      <TierGrid tiers={tiers} />
+    </>
+  );
+}
+
+function TierGrid({ tiers }: { tiers: Awaited<ReturnType<typeof getTiers>> }) {
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
       {tiers.map((t) => {

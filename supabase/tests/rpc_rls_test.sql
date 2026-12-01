@@ -708,5 +708,87 @@ exception when others then
   raise notice 'ok - domain wajib huruf kecil tanpa www.';
 end $$;
 
+-- ---------------------------------------------------------------------
+-- STAMP (toko kings: stamp ON, poin OFF -> default toko baru)
+-- ---------------------------------------------------------------------
+update public.tenants set status = 'active', stamp_goal = 3, stamp_reward_label = 'Gratis Royal Cut'
+where slug = 'kings';
+select pg_temp.ok((select loyalty_stamps_enabled and not loyalty_points_enabled from public.tenants where slug = 'kings'),
+  'toko baru: stamp aktif, poin & tier mati (default)');
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000021'); -- owner kings
+set local role authenticated;
+do $$
+declare r jsonb; i int;
+begin
+  for i in 1..3 loop
+    r := public.add_walk_in('b2000000-0000-4000-8000-0000000000a1', '', '0812-1111-2222',
+      'b2000000-0000-4000-8000-0000000000c1');
+    r := public.finish_booking((r ->> 'id')::uuid);
+    perform set_config('test.fin' || i, r::text, true);
+  end loop;
+end $$;
+reset role;
+select pg_temp.ok((current_setting('test.fin1')::jsonb -> 'stamp' ->> 'count')::int = 1
+  and (current_setting('test.fin1')::jsonb ->> 'points_awarded')::int = 0,
+  'selesai potong: +1 stamp (1/3), poin tidak diberikan karena poin mati');
+select pg_temp.ok((current_setting('test.fin3')::jsonb -> 'stamp' ->> 'voucher')::boolean
+  and (current_setting('test.fin3')::jsonb -> 'stamp' ->> 'count')::int = 0,
+  'stamp ke-3 = kartu penuh -> voucher terbit, kartu kembali 0');
+
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000022'); -- pelanggan kings
+set local role authenticated;
+select pg_temp.ok((public.get_my_stamps('0b000000-0000-4000-8000-000000000002') -> 'vouchers' -> 0 ->> 'label')
+  = 'Gratis Royal Cut', 'pelanggan melihat voucher di akunnya');
+select pg_temp.ok(coalesce(public.get_my_loyalty('0b000000-0000-4000-8000-000000000002') -> 'tier', 'null'::jsonb)
+  = 'null'::jsonb, 'tidak ada tier/diskon saat poin mati');
+select set_config('test.bv', (public.create_booking('b2000000-0000-4000-8000-000000000001',
+  'b2000000-0000-4000-8000-0000000000a1', null, pg_temp.tomorrow_at('Asia/Jakarta', '12:00'))) ->> 'id', true);
+select pg_temp.ok((public.redeem_voucher(current_setting('test.bv')::uuid) ->> 'total')::int = 0,
+  'voucher 100% dipakai saat booking -> total Rp0');
+do $$ begin
+  perform public.redeem_voucher(current_setting('test.bv')::uuid);
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm not like '%sudah memakai voucher%' then raise exception 'ASSERT GAGAL: voucher ganda (%)', sqlerrm; end if;
+  raise notice 'ok - satu booking hanya satu voucher';
+end $$;
+select public.cancel_booking(current_setting('test.bv')::uuid);
+select pg_temp.ok(jsonb_array_length(public.get_my_stamps('0b000000-0000-4000-8000-000000000002') -> 'vouchers') = 1,
+  'booking dibatalkan -> voucher kembali tersedia');
+do $$ begin
+  perform public.request_membership((select id from public.membership_tiers limit 1),
+    'b2000000-0000-4000-8000-000000000001');
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: membership di toko tanpa poin'; end if;
+  raise notice 'ok - membership berbayar ditolak di toko yang tidak memakai poin & tier';
+end $$;
+reset role;
+
+-- orang lain tidak bisa memakai voucher pelanggan ini
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000011');
+set local role authenticated;
+do $$ begin
+  perform public.redeem_voucher(current_setting('test.bk')::uuid,
+    (select id from public.stamp_vouchers limit 1));
+  raise exception 'NO_ERROR';
+exception when others then
+  if sqlerrm = 'NO_ERROR' then raise exception 'ASSERT GAGAL: voucher orang lain dipakai'; end if;
+  raise notice 'ok - voucher hanya bisa dipakai pemiliknya (%)', sqlerrm;
+end $$;
+select pg_temp.ok((select count(*) from public.stamp_vouchers) = 0, 'pelanggan lain tidak melihat voucher orang lain');
+reset role;
+
+-- walk-in: staf menukarkan voucher pelanggan, potong gratis tidak menambah stamp
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000021');
+set local role authenticated;
+select set_config('test.wv', (public.add_walk_in('b2000000-0000-4000-8000-0000000000a1', '', '081211112222',
+  'b2000000-0000-4000-8000-0000000000c1')) ->> 'id', true);
+select pg_temp.ok((public.redeem_voucher(current_setting('test.wv')::uuid) ->> 'total')::int = 0,
+  'walk-in: staf menukarkan voucher pelanggan (tanpa pilih id)');
+select pg_temp.ok((public.finish_booking(current_setting('test.wv')::uuid) -> 'stamp') = 'null'::jsonb,
+  'potong gratis pakai voucher tidak menambah stamp');
+reset role;
+
 \echo '=== SEMUA TES LULUS (rollback) ==='
 rollback;

@@ -8,9 +8,11 @@ import { getTiers } from "@/lib/data/public";
 import { requestOrigin } from "@/lib/origin";
 import { rupiah } from "@/lib/format";
 import { formatDateShort, formatTime, serverNowMs, tzLabel } from "@/lib/time";
-import type { Booking, HomeServiceRequest, Loyalty } from "@/lib/types";
+import type { Booking, HomeServiceRequest, Loyalty, MyStamps } from "@/lib/types";
 import { cancelHomeServiceAction } from "@/app/actions/customer";
 import { LoyaltyCard } from "@/components/account/loyalty-card";
+import { StampCard } from "@/components/account/stamp-card";
+import { getCurrentTenant } from "@/lib/tenant";
 import { ProfileForm } from "@/components/account/profile-form";
 import { ChangePasswordForm } from "@/components/account/change-password-form";
 import { Badge, BookingStatusBadge, HomeServiceStatusBadge } from "@/components/ui/badge";
@@ -57,7 +59,7 @@ async function AccountView({ searchParams }: { searchParams: SearchParams }) {
   const profile = await requireRole(["customer", "capster", "admin"], "/account");
   const sp = await searchParams;
   const supabase = await createClient();
-  const [loyaltyRes, bookingsRes, hsRes, pointsRes, tiers, origin] = await Promise.all([
+  const [loyaltyRes, bookingsRes, hsRes, pointsRes, tiers, origin, tenant, stampsRes] = await Promise.all([
     supabase.rpc("get_my_loyalty", { p_tenant_id: profile.tenant_id }),
     supabase
       .from("bookings")
@@ -82,7 +84,10 @@ async function AccountView({ searchParams }: { searchParams: SearchParams }) {
       .limit(10),
     getTiers(),
     requestOrigin(),
+    getCurrentTenant(),
+    supabase.rpc("get_my_stamps", { p_tenant_id: profile.tenant_id }),
   ]);
+  const stamps = stampsRes.data as MyStamps | null;
   const loyalty = loyaltyRes.data as Loyalty | null;
   const bookings = (bookingsRes.data ?? []) as BookingRow[];
   const homeRequests = (hsRes.data ?? []) as HsRow[];
@@ -118,7 +123,9 @@ async function AccountView({ searchParams }: { searchParams: SearchParams }) {
         </FormAlert>
       ) : null}
 
-      {loyalty ? (
+      {stamps?.enabled ? <StampCard stamps={stamps} /> : null}
+
+      {loyalty && tenant.loyalty_points_enabled ? (
         <LoyaltyCard loyalty={loyalty} tiers={tiers} referralLink={`${origin}/register?ref=${loyalty.referral_code}`} />
       ) : null}
 

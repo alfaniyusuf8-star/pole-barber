@@ -15,7 +15,7 @@ import { getBrowserSupabase } from "@/lib/supabase/client";
 import { buildSlots, summarizeSlots, type BusyRange } from "@/lib/slots";
 import { cn, minutesLabel, rupiah } from "@/lib/format";
 import { addDays, dateInTz, dayChipLabel, formatDateLong, timeInTz, timeToMinutes, tzLabel } from "@/lib/time";
-import type { Branch, Capster, CatalogItem, QueueCount } from "@/lib/types";
+import type { Branch, Capster, CatalogItem, QueueCount, StampVoucher } from "@/lib/types";
 
 type Step = "branch" | "service" | "capster" | "time" | "confirm";
 const STEPS: { key: Step; label: string }[] = [
@@ -48,6 +48,7 @@ export interface BookingWizardProps {
   basePath: string;
   surface: "light" | "dark";
   tenantId: string;
+  vouchers: StampVoucher[];
 }
 
 export function BookingWizard(props: BookingWizardProps) {
@@ -110,7 +111,19 @@ export function BookingWizard(props: BookingWizardProps) {
   const slot = slots.find((s) => s.time === time && s.state === "available") ?? null;
   const slotSummary = summarizeSlots(slots);
 
-  const discount = service ? Math.floor((service.price * discountPercent) / 100) : 0;
+  // Voucher stamp (kartu penuh) menggantikan diskon tier kalau lebih besar.
+  const [voucherId, setVoucherId] = useState<string>("");
+  const voucher = props.vouchers.find((v) => v.id === voucherId) ?? null;
+  const tierDiscount = service ? Math.floor((service.price * discountPercent) / 100) : 0;
+  const voucherDiscount =
+    service && voucher
+      ? Math.min(
+          service.price,
+          Math.floor((service.price * voucher.percent) / 100),
+          voucher.max_amount ?? Number.POSITIVE_INFINITY,
+        )
+      : 0;
+  const discount = Math.max(tierDiscount, voucherDiscount);
   const total = service ? service.price - discount : 0;
 
   // ---- jam berjalan (tanpa setState sinkron di effect) ----
@@ -526,7 +539,9 @@ export function BookingWizard(props: BookingWizardProps) {
                         {discount > 0 ? (
                           <div className="flex justify-between text-emerald-400">
                             <span>
-                              Diskon {tierName} {discountPercent}%
+                              {voucherDiscount >= tierDiscount && voucher
+                                ? `Voucher: ${voucher.label}`
+                                : `Diskon ${tierName} ${discountPercent}%`}
                             </span>
                             <span>-{rupiah(discount)}</span>
                           </div>
@@ -542,6 +557,22 @@ export function BookingWizard(props: BookingWizardProps) {
                           <input type="hidden" name="service_id" value={service.service_id} />
                           <input type="hidden" name="capster_id" value={capster ? capster.id : ""} />
                           <input type="hidden" name="scheduled_at" value={slot.startsAt} />
+                          <input type="hidden" name="voucher_id" value={voucherId} />
+                          {props.vouchers.length > 0 ? (
+                            <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-emerald-500/45 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-300">
+                              <input
+                                type="checkbox"
+                                className="size-4 accent-emerald-500"
+                                checked={Boolean(voucherId)}
+                                onChange={(e) => setVoucherId(e.target.checked ? props.vouchers[0]!.id : "")}
+                                data-testid="use-voucher"
+                              />
+                              <span>
+                                Pakai voucher <b className="text-white">{props.vouchers[0]!.label}</b>
+                                {props.vouchers.length > 1 ? ` (punya ${props.vouchers.length})` : ""}
+                              </span>
+                            </label>
+                          ) : null}
                           <div>
                             <Label htmlFor="booking-notes" hint="opsional">
                               Catatan untuk capster

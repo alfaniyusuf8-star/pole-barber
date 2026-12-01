@@ -108,6 +108,11 @@ async function BookingDetailView({ params, searchParams }: { params: Params; sea
           <b>Booking terkunci!</b> Tunjukkan QR ini ke kasir / capster saat datang untuk check-in & masuk antrian.
         </FormAlert>
       ) : null}
+      {sp.voucher === "gagal" ? (
+        <FormAlert tone="error">
+          Booking tersimpan, tapi voucher gagal dipakai (mungkin sudah terpakai). Harga normal berlaku.
+        </FormAlert>
+      ) : null}
       {sp.batal === "1" ? (
         <FormAlert tone="info">Booking dibatalkan. Slot sudah dilepas untuk customer lain.</FormAlert>
       ) : null}

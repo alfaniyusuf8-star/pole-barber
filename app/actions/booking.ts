@@ -20,6 +20,7 @@ const createSchema = z.object({
   capster_id: z.union([uuid, z.literal("")]),
   scheduled_at: z.iso.datetime({ offset: true }),
   notes: z.string().max(300).optional(),
+  voucher_id: z.union([uuid, z.literal("")]).optional(),
 });
 
 export async function createBookingAction(_prev: BookingActionState, formData: FormData): Promise<BookingActionState> {
@@ -29,6 +30,7 @@ export async function createBookingAction(_prev: BookingActionState, formData: F
     capster_id: formData.get("capster_id") ?? "",
     scheduled_at: formData.get("scheduled_at"),
     notes: String(formData.get("notes") ?? "").slice(0, 300),
+    voucher_id: String(formData.get("voucher_id") ?? ""),
   });
   if (!parsed.success) return { error: "Data booking belum lengkap. Ulangi pilihan jam." };
 
@@ -53,9 +55,17 @@ export async function createBookingAction(_prev: BookingActionState, formData: F
   if (error) {
     return { error: error.message, slotTaken: error.code === "P0409" };
   }
-  const code = (data as { booking_code: string }).booking_code;
+  const created = data as { id: string; booking_code: string };
+  let voucherFailed = false;
+  if (parsed.data.voucher_id) {
+    const { error: vErr } = await supabase.rpc("redeem_voucher", {
+      p_booking_id: created.id,
+      p_voucher_id: parsed.data.voucher_id,
+    });
+    voucherFailed = Boolean(vErr);
+  }
   revalidatePath("/account");
-  redirect(`/booking/${code}?baru=1`);
+  redirect(`/booking/${created.booking_code}?baru=1${voucherFailed ? "&voucher=gagal" : ""}`);
 }
 
 export async function cancelBookingAction(formData: FormData) {

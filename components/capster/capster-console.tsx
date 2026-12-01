@@ -311,12 +311,23 @@ export function CapsterConsole({
                       () => supabase.rpc("finish_booking", { p_booking_id: current.id }),
                       (d) => {
                         const pts = Number(d.points_awarded ?? 0);
+                        const stamp = d.stamp as { count: number; goal: number; voucher: boolean } | null;
+                        const rewards = [
+                          pts > 0 ? `+${pts} poin` : null,
+                          stamp
+                            ? stamp.voucher
+                              ? "kartu stamp penuh, voucher hadiah terbit"
+                              : `+1 stamp (${stamp.count}/${stamp.goal})`
+                            : null,
+                        ].filter(Boolean);
                         return {
                           tone: "success",
                           text: `Selesai dalam ${stopwatch(Number(d.duration_seconds ?? 0))}. ${
-                            pts > 0
-                              ? `+${pts} poin untuk ${current.customer_name}.`
-                              : "Customer tanpa akun — tidak ada poin."
+                            rewards.length
+                              ? `${rewards.join(" · ")} untuk ${current.customer_name}.`
+                              : current.customer_id
+                                ? "Tidak ada poin/stamp untuk layanan ini."
+                                : "Customer tanpa akun — tidak ada poin/stamp."
                           }`,
                         };
                       },
@@ -475,17 +486,25 @@ export function CapsterConsole({
             onSubmit={(input) =>
               run(
                 "walkin",
-                () =>
-                  supabase.rpc("add_walk_in", {
+                async () => {
+                  const res = await supabase.rpc("add_walk_in", {
                     p_service_id: input.serviceId,
                     p_customer_name: input.name,
                     p_customer_phone: input.phone || null,
                     p_capster_id: input.assignToMe ? capster.id : null,
                     p_branch_id: branch.id,
-                  }),
+                  });
+                  const d = (res.data ?? {}) as Record<string, unknown>;
+                  if (res.error || !input.useVoucher || !d.linked_customer) return res;
+                  const v = await supabase.rpc("redeem_voucher", { p_booking_id: d.id as string });
+                  return {
+                    data: { ...d, voucher: v.error ? `voucher: ${v.error.message}` : `voucher dipakai, total Rp0` },
+                    error: null,
+                  };
+                },
                 (d) => ({
                   tone: "success",
-                  text: `Walk-in masuk antrian #${String(d.queue_number ?? "")}${d.linked_customer ? " · tertaut ke akun (dapat poin)" : ""}.`,
+                  text: `Walk-in masuk antrian #${String(d.queue_number ?? "")}${d.linked_customer ? " · tertaut ke akun" : ""}${d.voucher ? ` · ${String(d.voucher)}` : ""}.`,
                 }),
               )
             }
@@ -598,21 +617,29 @@ function WalkInForm({
 }: {
   services: CatalogItem[];
   busy: boolean;
-  onSubmit: (input: { name: string; phone: string; serviceId: string; assignToMe: boolean }) => Promise<void>;
+  onSubmit: (input: {
+    name: string;
+    phone: string;
+    serviceId: string;
+    assignToMe: boolean;
+    useVoucher: boolean;
+  }) => Promise<void>;
 }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [serviceId, setServiceId] = useState(services[0]?.service_id ?? "");
   const [assignToMe, setAssignToMe] = useState(true);
+  const [useVoucher, setUseVoucher] = useState(false);
   return (
     <form
       className="space-y-4 rounded-[2rem] border border-amber-500/50 bg-ink-2 p-6 glow-amber"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!serviceId || (name.trim().length < 2 && !phone.trim())) return;
-        await onSubmit({ name: name.trim(), phone: phone.trim(), serviceId, assignToMe });
+        await onSubmit({ name: name.trim(), phone: phone.trim(), serviceId, assignToMe, useVoucher });
         setName("");
         setPhone("");
+        setUseVoucher(false);
       }}
     >
       <h2 className="flex items-center gap-2 font-display text-4xl uppercase leading-none text-white">
@@ -624,7 +651,7 @@ function WalkInForm({
       <Field label="Nama customer" htmlFor="wi-name">
         <Input id="wi-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Mis. Budi" />
       </Field>
-      <Field label="No. HP" htmlFor="wi-phone" hint="opsional · poin otomatis jika terdaftar">
+      <Field label="No. HP" htmlFor="wi-phone" hint="opsional · poin/stamp otomatis jika terdaftar">
         <Input id="wi-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0812…" />
       </Field>
       <Field label="Layanan" htmlFor="wi-service">
@@ -637,6 +664,11 @@ function WalkInForm({
         </Select>
       </Field>
       <Checkbox label="Langsung ke antrianku" checked={assignToMe} onChange={(e) => setAssignToMe(e.target.checked)} />
+      <Checkbox
+        label="Pakai voucher stamp pelanggan (butuh No. HP terdaftar)"
+        checked={useVoucher}
+        onChange={(e) => setUseVoucher(e.target.checked)}
+      />
       <Button
         type="submit"
         variant="primary"

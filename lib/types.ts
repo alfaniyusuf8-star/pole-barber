@@ -96,6 +96,29 @@ export interface Tenant {
   plan: string;
   custom_domain: string | null;
   settings: Record<string, unknown>;
+  loyalty_stamps_enabled: boolean;
+  loyalty_points_enabled: boolean;
+  stamp_goal: number;
+  stamp_reward_label: string;
+  stamp_reward_percent: number;
+  stamp_reward_max: number | null;
+  stamp_expiry_days: number | null;
+}
+
+export interface StampVoucher {
+  id: string;
+  label: string;
+  percent: number;
+  max_amount: number | null;
+  expires_at: string | null;
+}
+
+export interface MyStamps {
+  enabled: boolean;
+  goal: number;
+  reward_label: string;
+  count: number;
+  vouchers: StampVoucher[];
 }
 
 /**
