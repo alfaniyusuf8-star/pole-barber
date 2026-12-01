@@ -57,7 +57,21 @@ Tema hitam `#050505`, merah `#ff1f3d`, biru elektrik `#2563ff` ala barber pole; 
   perpanjang trial, ubah paket, nonaktifkan toko, atur rekening & WhatsApp tujuan transfer. Akses:
   `profiles.is_platform_admin = true` atau email di `PLATFORM_ADMIN_EMAILS`.
 
-## Fitur
+## Tampilan website (Admin → Tampilan website)
+
+Owner toko mengatur landing page tanpa coding; disimpan di `public.site_settings` (draft & published, divalidasi
+`lib/site.ts`):
+
+- **Template**: Neon (bawaan), Klasik (espresso + krem + kuningan, huruf serif), Minimal (terang). Warna utama &
+  kedua bisa diganti; semua komponen mengikuti lewat variabel CSS.
+- **Identitas**: logo, Instagram/TikTok/Facebook/WhatsApp, tombol WhatsApp melayang, sembunyikan tulisan
+  "Dibuat dengan …" (Pro ke atas).
+- **Hero**: judul (`*kata*` warna utama, `_kata_` warna kedua), kalimat, tombol, foto latar.
+- **Susunan**: tampilkan/sembunyikan, urutkan, dan ganti judul setiap section — termasuk section baru Tentang kami,
+  Galeri, Testimoni, FAQ, Lokasi + peta. Menu header mengikuti.
+- **SEO**: judul, deskripsi, gambar saat link dibagikan.
+- **Simpan draf → Pratinjau → Terbitkan**: pratinjau hanya terlihat oleh owner (cookie + cek role di server).
+
 
 | #    | Fitur                                                                                                                                                                   | Lokasi                                                        |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |

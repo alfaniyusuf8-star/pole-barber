@@ -910,5 +910,31 @@ exception when others then
 end $$;
 select pg_temp.ok(true, 'Basic: capster aktif ke-4 ditolak');
 
+-- ---------------------------------------------------------------------
+-- TAMPILAN WEBSITE: draft rahasia, published publik
+-- ---------------------------------------------------------------------
+insert into public.site_settings (tenant_id, draft, published)
+values ('0a000000-0000-4000-8000-000000000001', '{"template":"klasik","hero":{"title":"RAHASIA"}}', '{"template":"neon"}');
+set local role anon;
+select pg_temp.ok((select published ->> 'template' from public.site_settings
+                   where tenant_id = '0a000000-0000-4000-8000-000000000001') = 'neon',
+  'pengunjung membaca tampilan yang sudah terbit');
+do $$ begin
+  perform draft from public.site_settings;
+  raise exception 'harusnya gagal';
+exception when insufficient_privilege then null;
+end $$;
+select pg_temp.ok(true, 'draft tampilan tidak bisa dibaca pengunjung');
+reset role;
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000001');
+set local role authenticated;
+do $$ begin
+  update public.site_settings set published = '{"template":"minimal"}';
+  raise exception 'harusnya gagal';
+exception when insufficient_privilege then null;
+end $$;
+select pg_temp.ok(true, 'tampilan hanya bisa diubah lewat server (service role)');
+reset role;
+
 \echo '=== SEMUA TES LULUS (rollback) ==='
 rollback;

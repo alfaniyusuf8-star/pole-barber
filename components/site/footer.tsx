@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { MapPin, Phone } from "lucide-react";
+import { getSite } from "@/lib/site-server";
+import { waNumber } from "@/lib/site";
+import { PLANS, subscriptionState } from "@/lib/plans";
+import { PLATFORM } from "@/lib/constants";
+import { platformUrl } from "@/lib/platform";
 import { getBranches } from "@/lib/data/public";
 import { getCurrentTenant } from "@/lib/tenant";
 import { tzLabel } from "@/lib/time";
@@ -45,8 +50,51 @@ async function FooterTagline() {
 }
 
 async function FooterCopyright() {
-  const tenant = await getCurrentTenant();
-  return <>© {tenant.name}</>;
+  const [tenant, { site }] = await Promise.all([getCurrentTenant(), getSite()]);
+  // Tulisan "Dibuat dengan ..." hanya bisa disembunyikan di paket Pro ke atas.
+  const plan = PLANS[subscriptionState(tenant).plan];
+  const badge = !(site.hide_badge && plan.customDomain);
+  return (
+    <>
+      © {tenant.name}
+      {badge ? (
+        <>
+          {" · "}
+          <a href={platformUrl("/")} className="hover:text-white" data-testid="platform-badge">
+            Dibuat dengan {PLATFORM.name}
+          </a>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+async function FooterSocial() {
+  const { site } = await getSite();
+  const s = site.social;
+  const wa = waNumber(s.whatsapp);
+  const links = [
+    s.instagram && { href: `https://instagram.com/${s.instagram}`, label: "Instagram" },
+    s.tiktok && { href: `https://tiktok.com/@${s.tiktok}`, label: "TikTok" },
+    s.facebook && { href: `https://facebook.com/${s.facebook}`, label: "Facebook" },
+    wa && { href: `https://wa.me/${wa}`, label: "WhatsApp" },
+  ].filter(Boolean) as { href: string; label: string }[];
+  if (!links.length) return null;
+  return (
+    <div className="mt-5 flex flex-wrap gap-2" data-testid="social-links">
+      {links.map((l) => (
+        <a
+          key={l.label}
+          href={l.href}
+          target="_blank"
+          rel="noreferrer"
+          className="rounded-full border border-white/20 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-300 hover:border-white hover:text-white"
+        >
+          {l.label}
+        </a>
+      ))}
+    </div>
+  );
 }
 
 export function SiteFooter() {
@@ -58,6 +106,9 @@ export function SiteFooter() {
           <Logo />
           <Suspense fallback={<Skeleton className="mt-4 h-10 max-w-xs" />}>
             <FooterTagline />
+          </Suspense>
+          <Suspense fallback={null}>
+            <FooterSocial />
           </Suspense>
           <nav className="mt-6 flex flex-wrap gap-x-5 gap-y-2 font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">
             <Link href="/lookbook" className="hover:text-white">

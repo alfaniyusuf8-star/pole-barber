@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { brandParts } from "@/lib/brand";
 import { getCurrentTenant } from "@/lib/tenant";
+import { getSite } from "@/lib/site-server";
 import { cn } from "@/lib/format";
 
 function PoleMark() {
@@ -14,11 +15,16 @@ function PoleMark() {
 }
 
 async function TenantWordmark({ className, href }: { className?: string; href: string }) {
-  const tenant = await getCurrentTenant();
+  const [tenant, { site }] = await Promise.all([getCurrentTenant(), getSite()]);
   const { short, rest } = brandParts(tenant);
   return (
     <Link href={href} className={cn("group inline-flex items-center gap-2.5", className)} aria-label={tenant.name}>
-      <PoleMark />
+      {site.logo_url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={site.logo_url} alt="" className="h-9 w-auto max-w-[3.5rem] rounded-md object-contain" />
+      ) : (
+        <PoleMark />
+      )}
       <span className="font-display text-[26px] uppercase leading-none tracking-[0.04em] text-white">
         {short}
         <span className="text-pole-red">.</span>

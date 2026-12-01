@@ -42,23 +42,24 @@
 }
 
 @theme inline {
-  --font-display: var(--font-bebas), Impact, "Arial Narrow", sans-serif;
+  --font-display: var(--font-site-display, var(--font-bebas)), Impact, "Arial Narrow", sans-serif;
   --font-sans: var(--font-work), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
 }
 
 /* ---------- glow neon (border + halo) ---------- */
+/* warna glow mengikuti aksen template toko (lihat lib/site.ts) */
 @utility glow-red {
   box-shadow:
-    0 0 0 1px rgb(255 31 61 / 0.9),
-    0 0 14px -1px rgb(255 31 61 / 0.7),
-    0 0 38px -6px rgb(255 31 61 / 0.5);
+    0 0 0 1px color-mix(in srgb, var(--color-pole-red) 90%, transparent),
+    0 0 14px -1px color-mix(in srgb, var(--color-pole-red) 70%, transparent),
+    0 0 38px -6px color-mix(in srgb, var(--color-pole-red) 50%, transparent);
 }
 @utility glow-blue {
   box-shadow:
-    0 0 0 1px rgb(37 99 255 / 0.95),
-    0 0 14px -1px rgb(37 99 255 / 0.75),
-    0 0 38px -6px rgb(37 99 255 / 0.5);
+    0 0 0 1px color-mix(in srgb, var(--color-pole-blue) 95%, transparent),
+    0 0 14px -1px color-mix(in srgb, var(--color-pole-blue) 75%, transparent),
+    0 0 38px -6px color-mix(in srgb, var(--color-pole-blue) 50%, transparent);
 }
 @utility glow-green {
   box-shadow:
@@ -79,10 +80,10 @@
     0 0 36px -6px rgb(255 255 255 / 0.3);
 }
 @utility text-glow-red {
-  text-shadow: 0 0 22px rgb(255 31 61 / 0.55);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--color-pole-red) 55%, transparent);
 }
 @utility text-glow-blue {
-  text-shadow: 0 0 22px rgb(37 99 255 / 0.6);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--color-pole-blue) 60%, transparent);
 }
 
 /* ---------- barber pole stripes ---------- */
@@ -100,9 +101,9 @@
 @utility pole-stripes-dim {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgb(255 31 61 / 0.85) 0 10px,
+    color-mix(in srgb, var(--color-pole-red) 85%, transparent) 0 10px,
     transparent 10px 20px,
-    rgb(37 99 255 / 0.85) 20px 30px,
+    color-mix(in srgb, var(--color-pole-blue) 85%, transparent) 20px 30px,
     transparent 30px 40px
   );
   background-size: 56.57px 56.57px;
@@ -148,4 +149,40 @@
   .animate-blink {
     animation: none !important;
   }
+}
+
+/* ------------------------------------------------------------------
+   TEMPLATE TOKO (atribut data-template di pembungkus situs toko).
+   Warna diatur lewat variabel CSS dari lib/site.ts; di sini hanya tipografi
+   & dekorasi yang berbeda per template.
+   ------------------------------------------------------------------ */
+[data-template="klasik"] {
+  --font-site-display: var(--font-dmserif);
+}
+[data-template="klasik"] .font-display {
+  text-transform: none;
+  letter-spacing: -0.01em;
+  line-height: 0.98;
+}
+[data-template="minimal"] {
+  --font-site-display: var(--font-work);
+}
+[data-template="minimal"] .font-display {
+  text-transform: none;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+}
+[data-template="minimal"] .grid-noise,
+[data-template="minimal"] .hero-pole {
+  display: none;
+}
+[data-template="minimal"] .pole-stripes {
+  background-image: linear-gradient(90deg, var(--color-pole-red), var(--color-pole-blue));
+}
+/* teks di atas tombol/label berwarna aksen tetap putih di template terang */
+[data-template="minimal"] .bg-pole-red,
+[data-template="minimal"] .bg-pole-blue,
+[data-template="minimal"] .bg-emerald-500 {
+  color: #ffffff;
 }

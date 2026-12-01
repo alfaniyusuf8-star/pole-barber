@@ -22,6 +22,14 @@ const workSans = localFont({
   display: "swap",
 });
 
+const dmSerif = localFont({
+  src: "./fonts/DMSerifDisplay-Regular.woff2",
+  variable: "--font-dmserif",
+  weight: "400",
+  display: "swap",
+  fallback: ["Georgia", "serif"],
+});
+
 const jetbrains = localFont({
   src: "./fonts/JetBrainsMono-Variable.woff2",
   variable: "--font-jetbrains",
@@ -43,7 +51,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="id" className={`${bebas.variable} ${workSans.variable} ${jetbrains.variable} h-full antialiased`}>
+    <html
+      lang="id"
+      className={`${bebas.variable} ${workSans.variable} ${jetbrains.variable} ${dmSerif.variable} h-full antialiased`}
+    >
       <body className="flex min-h-full flex-col bg-ink text-zinc-100">{children}</body>
     </html>
   );

@@ -8,6 +8,7 @@ import {
   Globe,
   Ticket,
   CreditCard,
+  Palette,
   Building2,
   House,
   Images,
@@ -31,6 +32,7 @@ const ITEMS = [
   { href: "/admin/capsters", label: "Capster", icon: UserRound },
   { href: "/admin/lookbook", label: "Lookbook", icon: Images },
   { href: "/admin/users", label: "Pengguna", icon: Users },
+  { href: "/admin/tampilan", label: "Tampilan website", icon: Palette },
   { href: "/admin/domain", label: "Domain", icon: Globe },
   { href: "/admin/billing", label: "Langganan", icon: CreditCard },
 ];
