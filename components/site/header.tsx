@@ -4,7 +4,7 @@ import { Menu } from "lucide-react";
 import { Logo } from "@/components/site/logo";
 import { NavAuth, NavAuthFallback } from "@/components/site/nav-auth";
 import { getSite } from "@/lib/site-server";
-import { SECTION_META, type SectionId } from "@/lib/site";
+import { sectionText, type SectionId } from "@/lib/site";
 
 const HREF: Partial<Record<SectionId, string>> = {
   booking: "/#booking",
@@ -21,9 +21,9 @@ const HREF: Partial<Record<SectionId, string>> = {
 async function navItems() {
   const { site } = await getSite();
   return site.sections
-    .filter((s) => s.visible && HREF[s.id] && SECTION_META[s.id].nav)
+    .filter((s) => s.visible && HREF[s.id] && sectionText(site, s.id).nav)
     .slice(0, 7)
-    .map((s) => ({ href: HREF[s.id]!, label: SECTION_META[s.id].nav! }));
+    .map((s) => ({ href: HREF[s.id]!, label: sectionText(site, s.id).nav }));
 }
 
 async function DesktopNav() {

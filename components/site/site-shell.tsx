@@ -3,6 +3,7 @@ import { Eye, MessageCircle } from "lucide-react";
 import { getSite } from "@/lib/site-server";
 import { themeCss, waNumber } from "@/lib/site";
 import { exitSitePreviewAction, publishSiteAction } from "@/app/actions/site";
+import { PromoBanner } from "@/components/site/promo-banner";
 
 /**
  * Pembungkus situs toko: variabel warna template, font, tombol WhatsApp melayang,
@@ -15,6 +16,7 @@ export async function SiteShell({ children }: { children: ReactNode }) {
     <div data-template={site.template} className="flex min-h-dvh flex-1 flex-col">
       {/* nilai warna sudah divalidasi hex di parseSite() */}
       <style dangerouslySetInnerHTML={{ __html: themeCss(site) }} />
+      {site.promo.enabled ? <PromoBanner promo={site.promo} preview={preview} /> : null}
       {children}
       {site.whatsapp_float && wa ? (
         <a

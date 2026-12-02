@@ -13,7 +13,7 @@ import {
 import { getBranches } from "@/lib/data/public";
 import { getCurrentTenant } from "@/lib/tenant";
 import { getSite } from "@/lib/site-server";
-import { SECTION_META, heroText, parseHeroTitle, sectionTitle, type SectionId, type SiteSettings } from "@/lib/site";
+import { heroText, parseHeroTitle, sectionText, type SectionId, type SiteSettings } from "@/lib/site";
 import { tzLabel } from "@/lib/time";
 import { cn } from "@/lib/format";
 import { ButtonLink } from "@/components/ui/button";
@@ -69,9 +69,13 @@ function Hero({ site }: { site: SiteSettings }) {
       <div className="relative mx-auto grid max-w-7xl gap-10 px-4 pb-16 pt-14 sm:px-6 lg:grid-cols-[1fr_auto] lg:pb-24 lg:pt-20">
         <div>
           <Eyebrow className="text-pole-red-hi">
-            <Suspense fallback="Barbershop">
-              <HeroEyebrow />
-            </Suspense>
+            {site.hero.eyebrow ? (
+              site.hero.eyebrow
+            ) : (
+              <Suspense fallback="Barbershop">
+                <HeroEyebrow />
+              </Suspense>
+            )}
           </Eyebrow>
           <Display as="h1" className="mt-5 text-[clamp(4rem,12vw,11rem)] text-white">
             {lines.map((line, i) => (
@@ -102,7 +106,7 @@ function Hero({ site }: { site: SiteSettings }) {
             ) : null}
             {site.sections.some((s) => s.id === "status" && s.visible) ? (
               <ButtonLink href="#status" variant="outline" size="lg">
-                Status live
+                {hero.cta2_label}
               </ButtonLink>
             ) : null}
           </div>
@@ -126,21 +130,20 @@ function Hero({ site }: { site: SiteSettings }) {
 function Shell({
   id,
   surface,
-  eyebrow,
-  title,
+  t,
   aside,
   children,
   light = false,
 }: {
   id: string;
   surface: Surface;
-  eyebrow: string;
-  title: string;
+  t: { eyebrow: string; title: string; description: string };
   aside?: ReactNode;
   children: ReactNode;
   light?: boolean;
 }) {
   const dark = surface === "dark";
+  const { eyebrow, title, description } = t;
   return (
     <section
       id={id}
@@ -153,7 +156,14 @@ function Shell({
             <Eyebrow className={dark ? "text-pole-red-hi" : "text-pole-red-deep"}>{eyebrow}</Eyebrow>
             <Display className={cn("mt-3 text-[clamp(3.2rem,7.5vw,6.5rem)]", dark && "text-white")}>{title}</Display>
           </div>
-          {aside}
+          {description || aside ? (
+            <div className="flex max-w-md flex-col items-start gap-4">
+              {description ? (
+                <p className={cn("whitespace-pre-line", dark ? "text-zinc-400" : "text-zinc-700")}>{description}</p>
+              ) : null}
+              {aside}
+            </div>
+          ) : null}
         </div>
         {children}
       </div>
@@ -184,8 +194,7 @@ async function SiteSection({
   site: SiteSettings;
   searchParams: SearchParams;
 }) {
-  const meta = SECTION_META[id];
-  const title = sectionTitle(site, id);
+  const t = sectionText(site, id);
   const surface = SURFACE[id];
   const domId = id === "home_service" ? "home-service" : id;
 
@@ -196,14 +205,7 @@ async function SiteSection({
           id={domId}
           surface={surface}
           light
-          eyebrow={meta.eyebrow}
-          title={title}
-          aside={
-            <p className="max-w-md text-zinc-700">
-              Form booking muncul tepat di bawah cabang yang kamu pilih. Belum masuk? Pilihanmu disimpan dan kamu
-              kembali ke langkah konfirmasi setelah login.
-            </p>
-          }
+          t={t}
         >
           <Suspense fallback={<BookingSkeleton />}>
             <BookingSection searchParams={searchParams} basePath="/" surface="light" />
@@ -212,7 +214,7 @@ async function SiteSection({
       );
     case "status":
       return (
-        <Shell id={domId} surface={surface} eyebrow={meta.eyebrow} title={title}>
+        <Shell id={domId} surface={surface} t={t}>
           <Suspense fallback={<StatusSkeleton />}>
             <LiveStatusSection />
           </Suspense>
@@ -223,11 +225,10 @@ async function SiteSection({
         <Shell
           id={domId}
           surface={surface}
-          eyebrow={meta.eyebrow}
-          title={title}
+          t={t}
           aside={
             <ButtonLink href="/capsters" variant="ink">
-              Semua capster <ArrowRight className="size-4" />
+              {t.button} <ArrowRight className="size-4" />
             </ButtonLink>
           }
         >
@@ -249,11 +250,10 @@ async function SiteSection({
         <Shell
           id={domId}
           surface={surface}
-          eyebrow={meta.eyebrow}
-          title={title}
+          t={t}
           aside={
             <ButtonLink href="/lookbook" variant="outline">
-              Buka lookbook <ArrowRight className="size-4" />
+              {t.button} <ArrowRight className="size-4" />
             </ButtonLink>
           }
         >
@@ -272,7 +272,7 @@ async function SiteSection({
       );
     case "membership":
       return (
-        <Shell id={domId} surface={surface} eyebrow={meta.eyebrow} title={title}>
+        <Shell id={domId} surface={surface} t={t}>
           <Suspense
             fallback={
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -286,14 +286,14 @@ async function SiteSection({
           </Suspense>
           <div className="mt-8">
             <ButtonLink href="/membership" variant="ink" size="lg">
-              Lihat program loyalitas
+              {t.button}
             </ButtonLink>
           </div>
         </Shell>
       );
     case "home_service":
       return (
-        <Shell id={domId} surface={surface} eyebrow={meta.eyebrow} title={title}>
+        <Shell id={domId} surface={surface} t={t}>
           <Suspense fallback={<Skeleton className="h-36" />}>
             <HomeServiceTeaser />
           </Suspense>
@@ -302,7 +302,7 @@ async function SiteSection({
     case "about":
       if (!site.about.body && !site.about.image_url) return null;
       return (
-        <Shell id={domId} surface={surface} eyebrow={meta.eyebrow} title={title}>
+        <Shell id={domId} surface={surface} t={t}>
           <div className={cn("grid items-center gap-10", site.about.image_url && "lg:grid-cols-2")}>
             <div className="space-y-4 whitespace-pre-line text-lg leading-relaxed text-zinc-800">{site.about.body}</div>
             {site.about.image_url ? (
@@ -319,7 +319,7 @@ async function SiteSection({
     case "gallery":
       if (!site.gallery.length) return null;
       return (
-        <Shell id={domId} surface={surface} eyebrow={meta.eyebrow} title={title}>
+        <Shell id={domId} surface={surface} t={t}>
           <div className="columns-2 gap-3 sm:gap-4 lg:columns-4" data-testid="gallery">
             {site.gallery.map((src, i) => (
               // eslint-disable-next-line @next/next/no-img-element
@@ -337,7 +337,7 @@ async function SiteSection({
     case "testimonials":
       if (!site.testimonials.length) return null;
       return (
-        <Shell id={domId} surface={surface} eyebrow={meta.eyebrow} title={title}>
+        <Shell id={domId} surface={surface} t={t}>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="testimonials">
             {site.testimonials.map((t, i) => (
               <figure key={i} className="flex flex-col rounded-3xl border border-paper-line bg-paper-2 p-6">
@@ -364,7 +364,7 @@ async function SiteSection({
     case "faq":
       if (!site.faq.length) return null;
       return (
-        <Shell id={domId} surface={surface} eyebrow={meta.eyebrow} title={title}>
+        <Shell id={domId} surface={surface} t={t}>
           <div className="divide-y divide-line rounded-3xl border border-line bg-ink-2" data-testid="faq">
             {site.faq.map((f, i) => (
               <details key={i} className="group px-6 py-5">
@@ -380,7 +380,7 @@ async function SiteSection({
       );
     case "locations":
       return (
-        <Shell id={domId} surface={surface} eyebrow={meta.eyebrow} title={title}>
+        <Shell id={domId} surface={surface} t={t}>
           <Suspense fallback={<Skeleton className="h-64 bg-ink/10" />}>
             <Locations />
           </Suspense>

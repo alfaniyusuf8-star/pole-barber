@@ -1,14 +1,32 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { ArrowDown, ArrowUp, Check, Eye, ImageUp, Loader2, Plus, Rocket, Save, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  Eye,
+  ImageUp,
+  Loader2,
+  Plus,
+  Rocket,
+  Save,
+  Trash2,
+  X,
+} from "lucide-react";
 import { siteEditorAction, type SiteEditorState } from "@/app/actions/site";
 import {
+  DEFAULT_FOOTER_TAGLINE,
   DEFAULT_HERO,
+  PROMO_FREQUENCIES,
   SECTION_META,
   TEMPLATES,
   TEMPLATE_ACCENTS,
   parseHeroTitle,
+  type Promo,
+  type SectionId,
+  type SiteSection,
   type SiteSettings,
   type TemplateId,
 } from "@/lib/site";
@@ -22,8 +40,9 @@ const TABS = [
   { id: "template", label: "Template" },
   { id: "identity", label: "Identitas" },
   { id: "hero", label: "Hero" },
-  { id: "sections", label: "Susunan" },
+  { id: "sections", label: "Susunan & teks" },
   { id: "content", label: "Konten" },
+  { id: "promo", label: "Promo" },
   { id: "seo", label: "SEO" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -55,6 +74,18 @@ export function SiteEditor({
   const [galleryError, setGalleryError] = useState<string | null>(null);
 
   const set = <K extends keyof SiteSettings>(key: K, value: SiteSettings[K]) => setS((p) => ({ ...p, [key]: value }));
+  const [openRow, setOpenRow] = useState<SectionId | null>(null);
+  const setSection = (id: SectionId, patch: Partial<SiteSection>) =>
+    setS((p) => ({
+      ...p,
+      sections: p.sections.map((x) => {
+        if (x.id !== id) return x;
+        const next: SiteSection = { ...x, ...patch };
+        for (const k of ["title", "eyebrow", "description", "button", "nav"] as const) if (!next[k]) delete next[k];
+        return next;
+      }),
+    }));
+  const setPromo = (patch: Partial<Promo>) => setS((p) => ({ ...p, promo: { ...p.promo, ...patch } }));
   const accents = TEMPLATE_ACCENTS[s.template];
   const moveSection = (i: number, d: -1 | 1) =>
     setS((p) => {
@@ -211,6 +242,16 @@ export function SiteEditor({
               />
             </Field>
           </div>
+          <Field label="Tulisan di footer" htmlFor="footer-tagline" hint="di bawah logo, bagian paling bawah">
+            <Textarea
+              id="footer-tagline"
+              rows={2}
+              maxLength={300}
+              value={s.footer.tagline}
+              placeholder={DEFAULT_FOOTER_TAGLINE}
+              onChange={(e) => set("footer", { tagline: e.target.value })}
+            />
+          </Field>
           <Checkbox
             label="Tampilkan tombol WhatsApp melayang di pojok layar"
             checked={s.whatsapp_float}
@@ -236,6 +277,15 @@ export function SiteEditor({
       {tab === "hero" ? (
         <div className="grid gap-8 lg:grid-cols-[1fr_22rem]">
           <div className="space-y-5">
+            <Field label="Tulisan kecil di atas judul" htmlFor="hero-eyebrow" hint="kosong = nama toko · kota">
+              <Input
+                id="hero-eyebrow"
+                maxLength={80}
+                value={s.hero.eyebrow}
+                placeholder="mis. Barbershop keluarga · Bandung"
+                onChange={(e) => set("hero", { ...s.hero, eyebrow: e.target.value })}
+              />
+            </Field>
             <Field
               label="Judul besar"
               htmlFor="hero-title"
@@ -260,15 +310,26 @@ export function SiteEditor({
                 onChange={(e) => set("hero", { ...s.hero, subtitle: e.target.value })}
               />
             </Field>
-            <Field label="Tulisan tombol" htmlFor="hero-cta">
-              <Input
-                id="hero-cta"
-                maxLength={30}
-                value={s.hero.cta_label}
-                placeholder={DEFAULT_HERO.cta_label}
-                onChange={(e) => set("hero", { ...s.hero, cta_label: e.target.value })}
-              />
-            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Tombol utama" htmlFor="hero-cta">
+                <Input
+                  id="hero-cta"
+                  maxLength={30}
+                  value={s.hero.cta_label}
+                  placeholder={DEFAULT_HERO.cta_label}
+                  onChange={(e) => set("hero", { ...s.hero, cta_label: e.target.value })}
+                />
+              </Field>
+              <Field label="Tombol kedua" htmlFor="hero-cta2">
+                <Input
+                  id="hero-cta2"
+                  maxLength={30}
+                  value={s.hero.cta2_label}
+                  placeholder={DEFAULT_HERO.cta2_label}
+                  onChange={(e) => set("hero", { ...s.hero, cta2_label: e.target.value })}
+                />
+              </Field>
+            </div>
             <ImagePicker
               label="Foto latar (opsional)"
               value={s.hero.image_url}
@@ -308,68 +369,300 @@ export function SiteEditor({
       {tab === "sections" ? (
         <div className="max-w-3xl space-y-3" data-testid="section-list">
           <p className="text-sm text-zinc-400">
-            Nyalakan / matikan bagian halaman, ubah urutan, dan ganti judulnya. Kosongkan judul untuk memakai bawaan.
+            Nyalakan / matikan bagian halaman, ubah urutan, dan klik <b>Teks</b> untuk mengganti tulisan di setiap
+            bagian. Kolom yang dikosongkan memakai tulisan bawaan.
           </p>
-          {s.sections.map((sec, i) => (
-            <div
-              key={sec.id}
-              data-section-row={sec.id}
-              className={cn(
-                "flex flex-wrap items-center gap-3 rounded-2xl border bg-ink-2 p-3",
-                sec.visible ? "border-line" : "border-line opacity-60",
-              )}
-            >
-              <input
-                type="checkbox"
-                aria-label={`Tampilkan ${SECTION_META[sec.id].label}`}
-                checked={sec.visible}
-                onChange={(e) =>
-                  set(
-                    "sections",
-                    s.sections.map((x) => (x.id === sec.id ? { ...x, visible: e.target.checked } : x)),
-                  )
-                }
-                className="size-5 accent-[var(--color-pole-blue)]"
-              />
-              <span className="w-40 shrink-0 text-sm font-semibold text-white">{SECTION_META[sec.id].label}</span>
-              <Input
-                aria-label={`Judul ${SECTION_META[sec.id].label}`}
-                className="min-w-40 flex-1 py-2"
-                value={sec.title ?? ""}
-                maxLength={80}
-                placeholder={SECTION_META[sec.id].title}
-                onChange={(e) =>
-                  set(
-                    "sections",
-                    s.sections.map((x) => (x.id === sec.id ? { ...x, title: e.target.value || undefined } : x)),
-                  )
-                }
-              />
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  aria-label="Naik"
-                  onClick={() => moveSection(i, -1)}
-                  disabled={i === 0}
-                  className="grid size-9 place-items-center rounded-full border border-line text-zinc-300 disabled:opacity-30"
-                >
-                  <ArrowUp className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Turun"
-                  onClick={() => moveSection(i, 1)}
-                  disabled={i === s.sections.length - 1}
-                  className="grid size-9 place-items-center rounded-full border border-line text-zinc-300 disabled:opacity-30"
-                >
-                  <ArrowDown className="size-4" />
-                </button>
+          {s.sections.map((sec, i) => {
+            const meta = SECTION_META[sec.id];
+            const expanded = openRow === sec.id;
+            const edited = Boolean(sec.title || sec.eyebrow || sec.description || sec.button || sec.nav);
+            return (
+              <div
+                key={sec.id}
+                data-section-row={sec.id}
+                className={cn("rounded-2xl border border-line bg-ink-2", !sec.visible && "opacity-60")}
+              >
+                <div className="flex flex-wrap items-center gap-3 p-3">
+                  <input
+                    type="checkbox"
+                    aria-label={`Tampilkan ${meta.label}`}
+                    checked={sec.visible}
+                    onChange={(e) => setSection(sec.id, { visible: e.target.checked })}
+                    className="size-5 accent-[var(--color-pole-blue)]"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-white">{meta.label}</span>
+                    <span className="block truncate text-xs text-zinc-500">{sec.title || meta.title}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOpenRow(expanded ? null : sec.id)}
+                    aria-expanded={expanded}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full border px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em]",
+                      edited ? "border-pole-blue text-pole-blue-hi" : "border-line text-zinc-300",
+                    )}
+                  >
+                    Teks <ChevronDown className={cn("size-3.5 transition", expanded && "rotate-180")} />
+                  </button>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      aria-label="Naik"
+                      onClick={() => moveSection(i, -1)}
+                      disabled={i === 0}
+                      className="grid size-9 place-items-center rounded-full border border-line text-zinc-300 disabled:opacity-30"
+                    >
+                      <ArrowUp className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Turun"
+                      onClick={() => moveSection(i, 1)}
+                      disabled={i === s.sections.length - 1}
+                      className="grid size-9 place-items-center rounded-full border border-line text-zinc-300 disabled:opacity-30"
+                    >
+                      <ArrowDown className="size-4" />
+                    </button>
+                  </div>
+                </div>
+                {expanded ? (
+                  <div className="grid gap-4 border-t border-line p-4 sm:grid-cols-2">
+                    <Field label="Tulisan kecil di atas judul" htmlFor={`${sec.id}-eyebrow`}>
+                      <Input
+                        id={`${sec.id}-eyebrow`}
+                        maxLength={60}
+                        value={sec.eyebrow ?? ""}
+                        placeholder={meta.eyebrow}
+                        onChange={(e) => setSection(sec.id, { eyebrow: e.target.value })}
+                      />
+                    </Field>
+                    <Field label="Judul" htmlFor={`${sec.id}-title`}>
+                      <Input
+                        id={`${sec.id}-title`}
+                        maxLength={80}
+                        value={sec.title ?? ""}
+                        placeholder={meta.title}
+                        onChange={(e) => setSection(sec.id, { title: e.target.value })}
+                      />
+                    </Field>
+                    <div className="sm:col-span-2">
+                      <Field label="Keterangan (opsional)" htmlFor={`${sec.id}-desc`} hint="tampil di samping judul">
+                        <Textarea
+                          id={`${sec.id}-desc`}
+                          rows={2}
+                          maxLength={400}
+                          value={sec.description ?? ""}
+                          placeholder={meta.description ?? "Kosongkan kalau tidak perlu"}
+                          onChange={(e) => setSection(sec.id, { description: e.target.value })}
+                        />
+                      </Field>
+                    </div>
+                    {meta.button ? (
+                      <Field label="Tulisan tombol" htmlFor={`${sec.id}-button`}>
+                        <Input
+                          id={`${sec.id}-button`}
+                          maxLength={30}
+                          value={sec.button ?? ""}
+                          placeholder={meta.button}
+                          onChange={(e) => setSection(sec.id, { button: e.target.value })}
+                        />
+                      </Field>
+                    ) : null}
+                    {meta.nav ? (
+                      <Field label="Nama di menu atas" htmlFor={`${sec.id}-nav`}>
+                        <Input
+                          id={`${sec.id}-nav`}
+                          maxLength={24}
+                          value={sec.nav ?? ""}
+                          placeholder={meta.nav}
+                          onChange={(e) => setSection(sec.id, { nav: e.target.value })}
+                        />
+                      </Field>
+                    ) : null}
+                    {edited ? (
+                      <div className="sm:col-span-2">
+                        <button
+                          type="button"
+                          className={buttonClass("ghost", "sm")}
+                          onClick={() =>
+                            setSection(sec.id, {
+                              title: undefined,
+                              eyebrow: undefined,
+                              description: undefined,
+                              button: undefined,
+                              nav: undefined,
+                            })
+                          }
+                        >
+                          Kembalikan tulisan bawaan
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
-            </div>
-          ))}
+            );
+          })}
           <p className="text-xs text-zinc-500">
             Tentang kami, Galeri, Testimoni, dan FAQ baru tampil kalau isinya sudah diisi di tab Konten.
           </p>
+        </div>
+      ) : null}
+
+      {/* ---------------------------------------------------------------- PROMO */}
+      {tab === "promo" ? (
+        <div className="grid gap-8 lg:grid-cols-[1fr_24rem]">
+          <div className="space-y-5">
+            <Checkbox
+              name="promo_enabled"
+              label="Tampilkan promo saat pelanggan membuka website"
+              checked={s.promo.enabled}
+              onChange={(e) => setPromo({ enabled: e.target.checked })}
+            />
+            <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Bentuk promo">
+              {(
+                [
+                  { id: "popup", label: "Popup", hint: "Kotak di tengah layar, bisa ditutup (×)" },
+                  { id: "bar", label: "Bilah atas", hint: "Pita tipis di atas menu, bisa ditutup (×)" },
+                ] as const
+              ).map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={s.promo.style === o.id}
+                  data-promo-style={o.id}
+                  onClick={() => setPromo({ style: o.id })}
+                  className={cn(
+                    "rounded-2xl border p-4 text-left transition",
+                    s.promo.style === o.id ? "border-pole-red glow-red" : "border-line hover:border-white/40",
+                  )}
+                >
+                  <span className="block font-semibold text-white">{o.label}</span>
+                  <span className="mt-1 block text-xs text-zinc-400">{o.hint}</span>
+                </button>
+              ))}
+            </div>
+            <Field label="Judul promo" htmlFor="promo-title">
+              <Input
+                id="promo-title"
+                maxLength={80}
+                value={s.promo.title}
+                placeholder="mis. Diskon 20% potong rambut!"
+                onChange={(e) => setPromo({ title: e.target.value })}
+              />
+            </Field>
+            <Field label="Keterangan" htmlFor="promo-body">
+              <Textarea
+                id="promo-body"
+                rows={3}
+                maxLength={300}
+                value={s.promo.body}
+                placeholder="mis. Khusus Senin–Kamis sampai akhir bulan. Tunjukkan promo ini ke kasir."
+                onChange={(e) => setPromo({ body: e.target.value })}
+              />
+            </Field>
+            {s.promo.style === "popup" ? (
+              <ImagePicker
+                label="Gambar / poster promo (opsional)"
+                value={s.promo.image_url}
+                onChange={(v) => setPromo({ image_url: v })}
+                folder={`${folder}/site`}
+                testId="promo-image"
+              />
+            ) : null}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Tulisan tombol (opsional)" htmlFor="promo-btn">
+                <Input
+                  id="promo-btn"
+                  maxLength={30}
+                  value={s.promo.button_label}
+                  placeholder="mis. Booking sekarang"
+                  onChange={(e) => setPromo({ button_label: e.target.value })}
+                />
+              </Field>
+              <Field label="Tombol menuju" htmlFor="promo-url" hint="#booking, /membership, atau https://…">
+                <Input
+                  id="promo-url"
+                  maxLength={500}
+                  value={s.promo.button_url}
+                  placeholder="#booking"
+                  onChange={(e) => setPromo({ button_url: e.target.value.trim() })}
+                />
+              </Field>
+              <Field label="Mulai tanggal" htmlFor="promo-start" hint="kosong = mulai sekarang">
+                <Input
+                  id="promo-start"
+                  type="date"
+                  value={s.promo.starts_on ?? ""}
+                  onChange={(e) => setPromo({ starts_on: e.target.value || null })}
+                />
+              </Field>
+              <Field label="Sampai tanggal" htmlFor="promo-end" hint="kosong = tanpa batas">
+                <Input
+                  id="promo-end"
+                  type="date"
+                  value={s.promo.ends_on ?? ""}
+                  onChange={(e) => setPromo({ ends_on: e.target.value || null })}
+                />
+              </Field>
+            </div>
+            <Field label="Muncul lagi setelah ditutup" htmlFor="promo-freq">
+              <Select
+                id="promo-freq"
+                value={s.promo.frequency}
+                onChange={(e) => setPromo({ frequency: e.target.value as Promo["frequency"] })}
+              >
+                {PROMO_FREQUENCIES.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+
+          {/* contoh tampilan */}
+          <div className="space-y-2">
+            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-zinc-500">Contoh tampilan</p>
+            {s.promo.style === "bar" ? (
+              <div
+                className="relative rounded-2xl bg-pole-red px-10 py-3 text-center text-sm"
+                style={{ color: "#fff" }}
+              >
+                <strong>{s.promo.title || "Judul promo"}</strong> {s.promo.body}
+                {s.promo.button_label ? (
+                  <span className="ml-2 rounded-full bg-paper px-3 py-1 text-xs text-ink">{s.promo.button_label}</span>
+                ) : null}
+                <X className="absolute right-3 top-1/2 size-4 -translate-y-1/2" />
+              </div>
+            ) : (
+              <div className="relative overflow-hidden rounded-3xl border border-line bg-ink-2">
+                <span className="absolute right-3 top-3 grid size-8 place-items-center rounded-full bg-black/60 text-[#fff]">
+                  <X className="size-4" />
+                </span>
+                {s.promo.image_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={s.promo.image_url} alt="" className="aspect-[4/3] w-full object-cover" />
+                ) : (
+                  <div className="pole-stripes h-3 w-full" />
+                )}
+                <div className="p-5">
+                  <p className="font-display text-3xl uppercase leading-none text-white">
+                    {s.promo.title || "Judul promo"}
+                  </p>
+                  {s.promo.body ? <p className="mt-2 text-sm text-zinc-300">{s.promo.body}</p> : null}
+                  {s.promo.button_label ? (
+                    <span className={buttonClass("primary", "sm", "mt-4")}>{s.promo.button_label}</span>
+                  ) : null}
+                </div>
+              </div>
+            )}
+            {!s.promo.enabled ? (
+              <p className="text-xs text-amber-400">Promo belum aktif. Centang “Tampilkan promo” di kiri.</p>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

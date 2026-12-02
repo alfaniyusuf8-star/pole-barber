@@ -32,16 +32,33 @@ export const SECTION_IDS = [
 ] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
-export const SECTION_META: Record<SectionId, { label: string; title: string; eyebrow: string; nav?: string }> = {
-  booking: { label: "Booking", title: "Pilih cabang.", eyebrow: "Booking langsung di sini", nav: "Booking" },
+export const SECTION_META: Record<
+  SectionId,
+  { label: string; title: string; eyebrow: string; nav?: string; description?: string; button?: string }
+> = {
+  booking: {
+    label: "Booking",
+    title: "Pilih cabang.",
+    eyebrow: "Booking langsung di sini",
+    nav: "Booking",
+    description:
+      "Form booking muncul tepat di bawah cabang yang kamu pilih. Belum masuk? Pilihanmu disimpan dan kamu kembali ke langkah konfirmasi setelah login.",
+  },
   status: { label: "Status live", title: "Siapa yang kosong?", eyebrow: "Realtime", nav: "Status live" },
-  capster: { label: "Capster", title: "Kenalan dulu.", eyebrow: "Tim kami", nav: "Capster" },
-  lookbook: { label: "Lookbook", title: "Mau model apa?", eyebrow: "Lookbook", nav: "Lookbook" },
+  capster: { label: "Capster", title: "Kenalan dulu.", eyebrow: "Tim kami", nav: "Capster", button: "Semua capster" },
+  lookbook: {
+    label: "Lookbook",
+    title: "Mau model apa?",
+    eyebrow: "Lookbook",
+    nav: "Lookbook",
+    button: "Buka lookbook",
+  },
   membership: {
     label: "Loyalitas & membership",
     title: "Makin sering, makin untung.",
     eyebrow: "Program loyalitas",
     nav: "Membership",
+    button: "Lihat program loyalitas",
   },
   home_service: {
     label: "Home service",
@@ -101,11 +118,69 @@ const handle = z
   )
   .catch("");
 
+const optText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .catch(undefined)
+    .transform((v) => v || undefined);
+
 const sectionSchema = z.object({
   id: z.enum(SECTION_IDS),
   visible: z.boolean().catch(true),
-  title: text(80).optional().catch(undefined),
+  title: optText(80),
+  eyebrow: optText(60),
+  description: optText(400),
+  button: optText(30),
+  nav: optText(24),
 });
+
+/** Tautan tombol promo: https://, wa.me, atau tautan di dalam situs (/... atau #...). */
+const linkUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => v === "" || /^(https?:\/\/[^\s"'<>]+|\/[^\s"'<>]*|#[a-zA-Z0-9_-]*)$/i.test(v))
+  .catch("");
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .nullable()
+  .catch(null);
+
+export const PROMO_FREQUENCIES = [
+  { id: "every_visit", label: "Setiap kali pelanggan membuka website" },
+  { id: "daily", label: "Sekali sehari" },
+  { id: "once", label: "Sekali saja (sampai promo diganti)" },
+] as const;
+
+const promoSchema = z.object({
+  enabled: z.boolean().catch(false).default(false),
+  style: z.enum(["popup", "bar"]).catch("popup").default("popup"),
+  title: text(80).default(""),
+  body: text(300).default(""),
+  image_url: imageUrl.default(null),
+  button_label: text(30).default(""),
+  button_url: linkUrl.default(""),
+  starts_on: isoDate.default(null),
+  ends_on: isoDate.default(null),
+  frequency: z.enum(["every_visit", "daily", "once"]).catch("daily").default("daily"),
+});
+export type Promo = z.infer<typeof promoSchema>;
+const EMPTY_PROMO: Promo = {
+  enabled: false,
+  style: "popup",
+  title: "",
+  body: "",
+  image_url: null,
+  button_label: "",
+  button_url: "",
+  starts_on: null,
+  ends_on: null,
+  frequency: "daily",
+};
 
 export const siteSchema = z.object({
   template: z.enum(["neon", "klasik", "minimal"]).catch("neon"),
@@ -114,13 +189,15 @@ export const siteSchema = z.object({
   logo_url: imageUrl.default(null),
   hero: z
     .object({
+      eyebrow: text(80).default(""),
       title: text(120).default(""),
       subtitle: text(300).default(""),
       cta_label: text(30).default(""),
+      cta2_label: text(30).default(""),
       image_url: imageUrl.default(null),
     })
-    .catch({ title: "", subtitle: "", cta_label: "", image_url: null })
-    .default({ title: "", subtitle: "", cta_label: "", image_url: null }),
+    .catch({ eyebrow: "", title: "", subtitle: "", cta_label: "", cta2_label: "", image_url: null })
+    .default({ eyebrow: "", title: "", subtitle: "", cta_label: "", cta2_label: "", image_url: null }),
   sections: z
     .array(z.unknown())
     .max(30)
@@ -175,16 +252,32 @@ export const siteSchema = z.object({
     .catch({ title: "", description: "", image_url: null })
     .default({ title: "", description: "", image_url: null }),
   hide_badge: z.boolean().catch(false).default(false),
+  footer: z
+    .object({ tagline: text(300).default("") })
+    .catch({ tagline: "" })
+    .default({ tagline: "" }),
+  promo: promoSchema.catch(EMPTY_PROMO).default(EMPTY_PROMO),
 });
-export type SiteSettings = z.infer<typeof siteSchema>;
-export type SiteSection = { id: SectionId; visible: boolean; title?: string };
+export type SiteSettings = Omit<z.infer<typeof siteSchema>, "sections"> & { sections: SiteSection[] };
+export type SiteSection = {
+  id: SectionId;
+  visible: boolean;
+  title?: string;
+  eyebrow?: string;
+  description?: string;
+  button?: string;
+  nav?: string;
+};
+export const SECTION_TEXT_FIELDS = ["eyebrow", "title", "description", "button", "nav"] as const;
 
 export const DEFAULT_HERO = {
   title: "Potong\n*tegas.*\nAntri _jelas._",
   subtitle:
     "Pilih cabang, layanan, capster, dan jam dalam satu layar. Lihat siapa yang kosong dan berapa yang antri — live, detik ini juga.",
   cta_label: "Booking sekarang",
+  cta2_label: "Status live",
 };
+export const DEFAULT_FOOTER_TAGLINE = "Booking online, antrian live, dan capster yang bisa kamu pilih sendiri.";
 
 /** Data apa pun (null, JSON lama, kiriman form) -> pengaturan lengkap & valid. */
 export function parseSite(raw: unknown): SiteSettings {
@@ -195,7 +288,9 @@ export function parseSite(raw: unknown): SiteSettings {
   for (const sec of s.sections) {
     if (seen.has(sec.id)) continue;
     seen.add(sec.id);
-    sections.push({ id: sec.id, visible: sec.visible, ...(sec.title ? { title: sec.title } : {}) });
+    const clean: SiteSection = { id: sec.id, visible: sec.visible };
+    for (const k of SECTION_TEXT_FIELDS) if (sec[k]) clean[k] = sec[k];
+    sections.push(clean);
   }
   for (const d of DEFAULT_ORDER) if (!seen.has(d.id)) sections.push({ ...d });
   return { ...s, sections };
@@ -206,6 +301,7 @@ export function heroText(s: SiteSettings) {
     title: s.hero.title || DEFAULT_HERO.title,
     subtitle: s.hero.subtitle || DEFAULT_HERO.subtitle,
     cta_label: s.hero.cta_label || DEFAULT_HERO.cta_label,
+    cta2_label: s.hero.cta2_label || DEFAULT_HERO.cta2_label,
   };
 }
 
@@ -232,7 +328,45 @@ export function parseHeroTitle(title: string): { text: string; tone: "plain" | "
 }
 
 export function sectionTitle(s: SiteSettings, id: SectionId) {
-  return s.sections.find((x) => x.id === id)?.title || SECTION_META[id].title;
+  return sectionText(s, id).title;
+}
+
+/** Semua teks satu section: isian owner, kalau kosong pakai bawaan. */
+export function sectionText(s: SiteSettings, id: SectionId) {
+  const sec = s.sections.find((x) => x.id === id);
+  const meta = SECTION_META[id];
+  return {
+    eyebrow: sec?.eyebrow || meta.eyebrow,
+    title: sec?.title || meta.title,
+    description: sec?.description || meta.description || "",
+    button: sec?.button || meta.button || "",
+    nav: sec?.nav || meta.nav || "",
+  };
+}
+
+/** Kunci penyimpanan "sudah ditutup" — berubah kalau isi promo diubah, jadi promo baru muncul lagi. */
+export function promoKey(p: Promo) {
+  const src = JSON.stringify([
+    p.style,
+    p.title,
+    p.body,
+    p.image_url,
+    p.button_label,
+    p.button_url,
+    p.starts_on,
+    p.ends_on,
+  ]);
+  let h = 5381;
+  for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) | 0;
+  return `pb_promo_${(h >>> 0).toString(36)}`;
+}
+
+/** Promo layak tampil pada tanggal ini (YYYY-MM-DD, zona waktu pengunjung). */
+export function promoActive(p: Promo, today: string) {
+  if (!p.enabled || !(p.title || p.body || p.image_url)) return false;
+  if (p.starts_on && today < p.starts_on) return false;
+  if (p.ends_on && today > p.ends_on) return false;
+  return true;
 }
 
 // ---------------------------------------------------------------------------

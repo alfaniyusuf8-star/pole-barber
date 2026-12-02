@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseHeroTitle, parseSite, themeCss, themeVars } from "@/lib/site";
+import { parseHeroTitle, parseSite, promoActive, promoKey, sectionText, themeCss, themeVars } from "@/lib/site";
 
 describe("parseSite", () => {
   it("data kosong -> bawaan Neon dengan semua section", () => {
@@ -16,7 +16,10 @@ describe("parseSite", () => {
       logo_url: "javascript:alert(1)",
       gallery: ["https://a.test/x.jpg", "data:image/png;base64,xx", "https://b.test/y.jpg') "],
       sections: [{ id: "faq", visible: true }, { id: "faq", visible: false }, { id: "nope" }],
-      testimonials: [{ name: "A", text: "" }, { name: "B", text: "Mantap", rating: 9 }],
+      testimonials: [
+        { name: "A", text: "" },
+        { name: "B", text: "Mantap", rating: 9 },
+      ],
     });
     expect(s.template).toBe("neon");
     expect(s.accent).toBeNull();
@@ -49,5 +52,33 @@ describe("hero & tema", () => {
     expect(v["--color-ink"]).toBe("#fafaf9");
     expect(v["--color-pole-red"]).toBe("#123456");
     expect(themeCss(parseSite({ template: "minimal" }))).toContain("color-scheme:light");
+  });
+});
+
+describe("teks section & promo", () => {
+  it("teks kosong memakai bawaan, isian owner menimpa", () => {
+    const s = parseSite({ sections: [{ id: "capster", visible: true, eyebrow: "Barberman", button: "" }] });
+    expect(sectionText(s, "capster")).toMatchObject({
+      eyebrow: "Barberman",
+      title: "Kenalan dulu.",
+      button: "Semua capster",
+      nav: "Capster",
+    });
+    expect(s.sections[0]).toEqual({ id: "capster", visible: true, eyebrow: "Barberman" });
+  });
+  it("tautan promo hanya https, /path, atau #anchor", () => {
+    expect(parseSite({ promo: { button_url: "javascript:alert(1)" } }).promo.button_url).toBe("");
+    expect(parseSite({ promo: { button_url: "#booking" } }).promo.button_url).toBe("#booking");
+    expect(parseSite({ promo: { button_url: "https://wa.me/62812" } }).promo.button_url).toBe("https://wa.me/62812");
+  });
+  it("promo aktif sesuai tanggal & isinya", () => {
+    const p = parseSite({
+      promo: { enabled: true, title: "Diskon", starts_on: "2026-12-01", ends_on: "2026-12-31" },
+    }).promo;
+    expect(promoActive(p, "2026-11-30")).toBe(false);
+    expect(promoActive(p, "2026-12-15")).toBe(true);
+    expect(promoActive(p, "2027-01-01")).toBe(false);
+    expect(promoActive({ ...p, title: "" }, "2026-12-15")).toBe(false);
+    expect(promoKey(p)).not.toBe(promoKey({ ...p, title: "Diskon 30%" }));
   });
 });

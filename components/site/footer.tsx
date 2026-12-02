@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { MapPin, Phone } from "lucide-react";
 import { getSite } from "@/lib/site-server";
-import { waNumber } from "@/lib/site";
+import { DEFAULT_FOOTER_TAGLINE, waNumber } from "@/lib/site";
 import { PLANS, subscriptionState } from "@/lib/plans";
 import { PLATFORM } from "@/lib/constants";
 import { platformUrl } from "@/lib/platform";
@@ -40,13 +40,9 @@ async function FooterBranches() {
 }
 
 async function FooterTagline() {
-  const tenant = await getCurrentTenant();
-  return (
-    <p className="mt-4 max-w-xs text-sm text-zinc-400">
-      {tenant.tagline ? `${tenant.tagline} ` : ""}Booking online, antrian live, dan capster yang bisa kamu pilih
-      sendiri.
-    </p>
-  );
+  const [tenant, { site }] = await Promise.all([getCurrentTenant(), getSite()]);
+  const text = site.footer.tagline || `${tenant.tagline ? `${tenant.tagline} ` : ""}${DEFAULT_FOOTER_TAGLINE}`;
+  return <p className="mt-4 max-w-xs whitespace-pre-line text-sm text-zinc-400">{text}</p>;
 }
 
 async function FooterCopyright() {
